@@ -1,6 +1,6 @@
 import { CLOTHING_OFFERS, wardrobeState } from "./wardrobe.js";
 import { drawNpcClothes, NPC_OUTFIT_GROUPS } from "./npc-outfits.js";
-import { HOTBAR_SIZE, TILE_SIZE } from "./config.js";
+import { TILE_SIZE } from "./config.js";
 import { ITEM_DEFS, SHOP_ITEMS, SHOP_SECTIONS, TILE_DEFS } from "./definitions.js";
 import { countItem } from "./inventory.js";
 import { drawFurniture } from "./furniture.js";
@@ -20,6 +20,35 @@ function drawSprite(ctx, image, sprite, x, y, size) {
   ctx.drawImage(image, sourceX, sourceY, sourceW, sourceH, x, y, size, size);
 }
 
+// The sheet has eight columns and six rows. Group frames by exposed edges
+// (top, right, bottom, left) and keep the variation stable at each coordinate.
+const STONE_FRAMES = [
+  [0, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
+  [1, 37, 38, 39], [4, 34, 35, 36], [6, 46],
+  [2, 40, 41, 42], [28], [8, 44], [30],
+  [3, 31, 32, 33], [5, 45], [9], [10],
+  [7, 43], [29], [11], [12],
+];
+
+function stoneFrame(world, tileId, x, y, background) {
+  const connects = (column, row) => tileId === (background ? world.getBackground(column, row) : world.get(column, row));
+  const edges = (connects(x, y - 1) ? 0 : 1) | (connects(x + 1, y) ? 0 : 2)
+    | (connects(x, y + 1) ? 0 : 4) | (connects(x - 1, y) ? 0 : 8);
+  const variants = STONE_FRAMES[edges];
+  const variation = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0;
+  return variants[variation % variants.length];
+}
+
+function drawStoneFrame(ctx, image, frame, x, y, size) {
+  if (!image) return;
+  const column = frame % 8, row = Math.floor(frame / 8);
+  const left = Math.round(column * image.width / 8);
+  const top = Math.round(row * image.height / 6);
+  const right = Math.round((column + 1) * image.width / 8);
+  const bottom = Math.round((row + 1) * image.height / 6);
+  drawSprite(ctx, image, [left, top, right - left, bottom - top], x, y, size);
+}
+
 export function drawItemIcon(ctx, assets, itemId, x, y, size) {
   const item = ITEM_DEFS[itemId];
   if (!item) return;
@@ -28,7 +57,11 @@ export function drawItemIcon(ctx, assets, itemId, x, y, size) {
   ctx.fill();
   ctx.save();
   ctx.globalAlpha = 1;
-  if (!drawFurniture(ctx, item.furnitureId, x + size * .08, y + size * .08, size * .84)) drawSprite(ctx, assets.tiles, item.sprite, x + size * .13, y + size * .13, size * .74);
+  const sheet = TILE_DEFS[item.placesTile]?.spriteSheet;
+  if (sheet) {
+    ctx.imageSmoothingEnabled = false;
+    drawStoneFrame(ctx, assets[sheet], 12, x + size * .13, y + size * .13, size * .74);
+  } else if (!drawFurniture(ctx, item.furnitureId, x + size * .08, y + size * .08, size * .84)) drawSprite(ctx, assets.tiles, item.sprite, x + size * .13, y + size * .13, size * .74);
   ctx.restore();
 }
 
@@ -190,12 +223,18 @@ export function drawWinterSnow(ctx, camera, width, height) {
   ctx.restore();
 }
 
-export function drawTile(ctx, assets, tileId, x, y, size = TILE_SIZE, background = false, bounceAge = -1) {
+export function drawTile(ctx, assets, tileId, x, y, size = TILE_SIZE, background = false, bounceAge = -1, world, column, row) {
   const definition = TILE_DEFS[tileId];
   if (!definition || tileId === 0) return;
   ctx.save();
-  if (background) ctx.globalAlpha = definition.backgroundOnly ? .9 : .19;
+  if (background && !definition.spriteSheet) ctx.globalAlpha = definition.backgroundOnly ? .9 : .19;
   ctx.imageSmoothingEnabled = false;
+  if (definition.spriteSheet) {
+    const frame = world ? stoneFrame(world, tileId, column, row, background) : 12;
+    drawStoneFrame(ctx, assets[definition.spriteSheet], frame, x, y, size);
+    ctx.restore();
+    return;
+  }
   if (definition.furnitureId) { drawFurniture(ctx, definition.furnitureId, x, y, size); ctx.restore(); return; }
   if (definition.glow) {
     const pulse = .8 + Math.sin(Date.now() / 750 + x / 50) * .2;
@@ -351,90 +390,12 @@ export function drawCrosshair(ctx, target, camera, reachable) {
   ctx.restore();
 }
 
-function drawSlot(ctx, assets, inventory, index, x, y, size, selected) {
-  ctx.fillStyle = selected ? "#b8f4c5" : "rgba(3, 47, 66, .86)";
-  roundedRect(ctx, x, y, size, size, 10);
-  ctx.fill();
-  ctx.lineWidth = selected ? 3 : 1;
-  ctx.strokeStyle = selected ? "#ffffff" : "rgba(255, 255, 255, .25)";
-  ctx.stroke();
-  const slot = inventory[index];
-  if (slot) {
-    drawItemIcon(ctx, assets, slot.itemId, x + 8, y + 8, size - 16);
-    ctx.fillStyle = "#fff";
-    ctx.font = "700 12px system-ui";
-    ctx.textAlign = "right";
-    const countLabel = slot.count >= 1000000 ? `${(slot.count / 1000000).toFixed(1)}m` : slot.count >= 10000 ? `${(slot.count / 1000).toFixed(1)}k` : String(slot.count);
-    ctx.fillText(countLabel, x + size - 7, y + size - 7, size - 10);
-  }
-  ctx.fillStyle = selected ? "#06435a" : "#acd2d9";
-  ctx.font = "700 10px system-ui";
-  ctx.textAlign = "left";
-  ctx.fillText(index + 1, x + 7, y + 13);
-}
-
-export function drawHotbar(ctx, assets, inventory, selectedSlot, width, height) {
-  const gap = 7;
-  const slotSize = Math.min(58, Math.max(30, Math.floor((width - 28 - (HOTBAR_SIZE - 1) * gap) / HOTBAR_SIZE)));
-  const barWidth = HOTBAR_SIZE * slotSize + (HOTBAR_SIZE - 1) * gap;
-  const left = Math.round((width - barWidth) / 2);
-  const top = height - slotSize - 23;
-  const slots = [];
-  for (let index = 0; index < HOTBAR_SIZE; index += 1) {
-    const x = left + index * (slotSize + gap);
-    drawSlot(ctx, assets, inventory, index, x, top, slotSize, index === selectedSlot);
-    slots.push({ x, y: top, size: slotSize, index });
-  }
-  return { slots };
-}
-
-export function drawInventoryPanel(ctx, assets, inventory, selectedSlot, width, height, drag = null) {
-  const columns = inventory.length > 40 && width >= 700 ? 10 : 5;
-  const gap = 7;
-  const rows = Math.ceil(inventory.length / columns);
-  const slotSize = Math.min(58, Math.max(18, Math.min(Math.floor((width - 28 - (columns - 1) * gap) / columns), Math.floor((height - 145 - (rows - 1) * gap) / rows))));
-  const gridWidth = columns * slotSize + (columns - 1) * gap;
-  const left = Math.round((width - gridWidth) / 2);
-  const hotbarSlotSize = Math.min(58, Math.max(30, Math.floor((width - 28 - (HOTBAR_SIZE - 1) * gap) / HOTBAR_SIZE)));
-  const top = height - hotbarSlotSize - 23 - 14 - (rows * slotSize + (rows - 1) * gap);
-  ctx.save();
-  ctx.fillStyle = "rgba(3, 47, 66, .95)";
-  roundedRect(ctx, left - 14, top - 14, gridWidth + 28, rows * slotSize + (rows - 1) * gap + 28, 18);
-  ctx.fill();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = "rgba(255, 255, 255, .3)";
-  ctx.stroke();
-  ctx.fillStyle = "#8df0a4";
-  ctx.font = "800 11px system-ui";
-  ctx.textAlign = "left";
-  ctx.fillText("INVENTORY", left - 4, top - 24 < 18 ? top - 2 : top - 22);
-  const slots = [];
-  for (let index = 0; index < inventory.length; index += 1) {
-    const x = left + (index % columns) * (slotSize + gap);
-    const y = top + Math.floor(index / columns) * (slotSize + gap);
-    drawSlot(ctx, assets, inventory, index, x, y, slotSize, index === selectedSlot);
-    if (drag && index === drag.from) {
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#ffe77a";
-      ctx.setLineDash([5, 4]);
-      ctx.strokeRect(x + 2, y + 2, slotSize - 4, slotSize - 4);
-      ctx.setLineDash([]);
-    }
-    slots.push({ x, y, size: slotSize, index });
-  }
-  if (drag && drag.from >= 0 && inventory[drag.from]) {
-    ctx.save();
-    ctx.globalAlpha = .85;
-    drawItemIcon(ctx, assets, inventory[drag.from].itemId, drag.pointer.x - slotSize / 2, drag.pointer.y - slotSize / 2, slotSize);
-    ctx.restore();
-  }
-  ctx.restore();
-  return { slots, x: left - 14, y: top - 14, width: gridWidth + 28, height: rows * slotSize + (rows - 1) * gap + 28 };
+export function formatStackCount(count) {
+  return count >= 1000000 ? `${(count / 1000000).toFixed(1)}m` : count >= 10000 ? `${(count / 1000).toFixed(1)}k` : String(count);
 }
 
 export function drawHud(ctx, assets, state, width) {
-  const { inventory, selectedSlot, toast, target, breaking, worldName, online, lavaHits } = state;
-  const selected = inventory[selectedSlot];
+  const { inventory, toast, target, breaking, worldName, online, lavaHits } = state;
   ctx.save();
   ctx.fillStyle = "rgba(3, 55, 75, .78)";
   roundedRect(ctx, 16, 16, 310, 84, 14);
@@ -473,16 +434,6 @@ export function drawHud(ctx, assets, state, width) {
     ctx.lineTo(hx + 14.4, hy + 7.4);
     ctx.closePath();
     ctx.fill();
-  }
-
-  if (selected) {
-    ctx.fillStyle = "rgba(3, 55, 75, .78)";
-    roundedRect(ctx, 16, 111, 226, 38, 12);
-    ctx.fill();
-    drawItemIcon(ctx, assets, selected.itemId, 22, 118, 24);
-    ctx.fillStyle = "#fff";
-    ctx.font = "700 12px system-ui";
-    ctx.fillText(ITEM_DEFS[selected.itemId].name, 53, 135);
   }
 
   if (target?.inBounds && breaking?.active) {

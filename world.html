@@ -5,23 +5,61 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#075b79" />
   <title>Buildtopia — World</title>
-  <link rel="stylesheet" href="main.css?v=20261007woodenDoor9" />
+  <link rel="stylesheet" href="main.css?v=20261209glassladder" />
 </head>
 <body>
   <main class="game-shell">
     <canvas id="game" aria-label="Buildtopia game canvas" tabindex="0"></canvas>
     <button class="world-button leave-button" id="leave-button" type="button">World Gate</button>
     <button class="world-button shop-button" id="shop-button" type="button" aria-expanded="false">Sky Market</button>
-    <button class="world-button bag-button" id="bag-button" type="button" aria-expanded="false">Inventory</button>
-    <button class="world-button recipes-button" id="recipes-button" type="button" aria-expanded="false">Recipes</button>
     <div class="touch-controls" aria-label="Touch controls"><div class="touch-move"><button data-control="left" aria-label="Move left">◀</button><button data-control="right" aria-label="Move right">▶</button></div><div class="touch-actions"><div class="touch-zoom" aria-label="Zoom controls"><button data-control="zoom-out" aria-label="Zoom out">−</button><button data-control="zoom-in" aria-label="Zoom in">+</button></div><button data-control="jump" aria-label="Jump or climb">↑</button></div></div>
-    <section class="recipes-panel" id="recipes-panel" aria-labelledby="recipes-title" hidden><div class="recipes-heading"><div><p class="eyebrow">SAME-TILE CRAFTING</p><h2 id="recipes-title">Recipes</h2></div><button id="recipes-close" type="button">Close</button></div><p class="recipes-help">Place either ingredient, then place the other on the exact same tile.</p><div id="recipes-list" class="recipes-list"></div></section>
     <section class="feature-panel" id="door-settings" aria-labelledby="door-settings-title" hidden><p class="eyebrow">WRENCH SETTINGS</p><h2 id="door-settings-title">World Door</h2><p>Enter the world this door should open.</p><form id="door-settings-form" class="panel-form"><label>Destination world<input id="door-destination" maxlength="28" pattern="[A-Za-z0-9_-]+" required /></label><div class="panel-actions"><button type="submit">Save door</button><button type="button" class="secondary-button" id="door-settings-close">Cancel</button></div></form></section>
     <section class="feature-panel trade-panel" id="trade-panel" aria-labelledby="trade-title" hidden><p class="eyebrow">PLAYER TRADE</p><h2 id="trade-title">Trade</h2><p id="trade-message">Choose what you want to offer.</p><div id="trade-request-actions" class="panel-actions" hidden><button id="trade-accept" type="button">Accept request</button><button id="trade-decline" class="secondary-button" type="button">Decline</button></div><div id="trade-active" hidden><div class="trade-offers"><p><strong>Your offer:</strong> <span id="trade-my-offer">Nothing</span></p><p><strong>Their offer:</strong> <span id="trade-their-offer">Nothing</span></p></div><form id="trade-offer-form" class="panel-form"><label>Block<select id="trade-item"></select></label><label>Amount<input id="trade-amount" type="number" min="1" max="999" value="1" /></label><button type="submit">Update offer</button></form><div class="panel-actions"><button id="trade-lock" type="button">Lock my offer</button><button id="trade-cancel" class="secondary-button" type="button">Cancel trade</button></div><p class="form-note">Once both offers are locked, each player receives the other offer.</p></div></section>
+    <section class="inventory-dock" id="inventory-dock" aria-label="Inventory" hidden>
+      <div class="inventory-grid" id="inventory-bag" role="group" aria-label="Backpack" hidden>
+        <button class="inventory-slot inventory-book-slot" type="button" id="recipe-book-item" aria-label="Open Recipe Book" aria-haspopup="dialog" aria-controls="recipe-book" title="Open Recipe Book">
+          <span class="inventory-book-icon" aria-hidden="true"></span>
+          <span class="inventory-book-label" aria-hidden="true">Recipes</span>
+        </button>
+      </div>
+      <button type="button" id="inventory-toggle" class="inventory-toggle" aria-label="Inventory" aria-controls="inventory-bag" aria-expanded="false">
+        <span class="inventory-toggle-label">Inventory</span>
+        <span id="inventory-selection" aria-live="polite"></span>
+      </button>
+      <div class="inventory-grid" id="inventory-hotbar" role="group" aria-label="Hotbar"></div>
+    </section>
+    <dialog class="recipe-book" id="recipe-book" aria-labelledby="recipe-book-title">
+      <button class="book-close" id="recipes-close" type="button" autofocus>Close book</button>
+      <div class="book-spread">
+        <section class="book-page book-page-left">
+          <h2 id="recipe-book-title">Recipe Book</h2>
+          <p class="book-note">Plant either seed. Before it grows, place the second seed on the same square.</p>
+          <h3>Torches &amp; Lanterns</h3>
+          <ul class="book-recipes" id="book-light-recipes"></ul>
+          <h3>Building Materials</h3>
+          <ul class="book-recipes" id="book-building-recipes"></ul>
+        </section>
+        <section class="book-page book-page-right">
+          <h3>Clay &amp; Colour</h3>
+          <ul class="book-recipes" id="book-clay-recipes"></ul>
+        </section>
+      </div>
+    </dialog>
+    <dialog class="world-type-picker" id="world-type-picker" aria-labelledby="world-type-title" aria-describedby="world-type-message">
+      <h1 id="world-type-title">Choose a world type</h1>
+      <p id="world-type-message">Select the terrain for <strong id="world-type-name"></strong>.</p>
+      <form method="dialog" class="world-type-options">
+        <button value="sky"><strong>Normal</strong><span>Grassy hills, trees, and underground coal</span></button>
+        <button value="beach"><strong>Beach</strong><span>Sand, palms, and tropical water</span></button>
+        <button value="ice"><strong>Winter</strong><span>Snow, a frozen lake, and ice caves</span></button>
+        <button value="autumn"><strong>Autumn</strong><span>Colourful forests, pumpkin patches, and ghosts</span></button>
+        <button class="secondary-button" value="">Back to World Gate</button>
+      </form>
+    </dialog>
     <section class="loading-card" id="loading-card" aria-live="polite"><p class="eyebrow">CONNECTING</p><h1 id="loading-title">Entering world…</h1><p id="loading-message">Loading the shared sky.</p></section>
   </main>
-  <script type="importmap">{"imports":{"./furniture.js":"./furniture.js?v=20261007woodenDoor9","./assets.js":"./assets.js?v=20261007woodenDoor9","./auth.js":"./auth.js?v=20261007woodenDoor9","./config.js":"./config.js?v=20261007woodenDoor9","./definitions.js":"./definitions.js?v=20261007woodenDoor9","./firebase.js":"./firebase.js?v=20261007woodenDoor9","./firebase-config.js":"./firebase-config.js?v=20261007woodenDoor9","./hub.js":"./hub.js?v=20261007woodenDoor9","./inventory.js":"./inventory.js?v=20261007woodenDoor9","./main.js":"./main.js?v=20261007woodenDoor9","./player.js":"./player.js?v=20261007woodenDoor9","./ui.js":"./ui.js?v=20261007woodenDoor9","./world.js":"./world.js?v=20261007woodenDoor9","./winter.js":"./winter.js?v=20261007woodenDoor9","./winter-activities.js":"./winter-activities.js?v=20261007woodenDoor9","./igloo.js":"./igloo.js?v=20261007woodenDoor9","./admin.js":"./admin.js?v=20261007woodenDoor9","./admin-ui.js":"./admin-ui.js?v=20261007woodenDoor9","./npcs.js":"./npcs.js?v=20261007woodenDoor9","./wardrobe.js":"./wardrobe.js?v=20261007woodenDoor9","./npc-outfits.js":"./npc-outfits.js?v=20261007woodenDoor9","./autumn.js":"./autumn.js?v=20261007woodenDoor9","./ghosts.js":"./ghosts.js?v=20261007woodenDoor9","./autumn-legacy.js":"./autumn-legacy.js?v=20261007woodenDoor9"}}</script>
-<script src="file-launch.js?v=20261007woodenDoor9"></script>
-<script type="module" src="main.js?v=20261007woodenDoor9"></script>
+  <script type="importmap">{"imports":{"./furniture.js":"./furniture.js?v=20261121restore1","./assets.js":"./assets.js?v=20261209stone","./auth.js":"./auth.js?v=20261121restore1","./config.js":"./config.js?v=20261121restore1","./definitions.js":"./definitions.js?v=20261209furnitureblocks","./firebase.js":"./firebase.js?v=20261121restore1","./firebase-config.js":"./firebase-config.js?v=20261121restore1","./hub.js":"./hub.js?v=20261121restore1","./inventory.js":"./inventory.js?v=20261209seedbook","./main.js":"./main.js?v=20261209stone","./player.js":"./player.js?v=20261121restore1","./ui.js":"./ui.js?v=20261209stone","./world.js":"./world.js?v=20261209worldtypes","./winter.js":"./winter.js?v=20261121restore1","./winter-activities.js":"./winter-activities.js?v=20261121restore1","./igloo.js":"./igloo.js?v=20261121restore1","./admin.js":"./admin.js?v=20261121restore1","./admin-ui.js":"./admin-ui.js?v=20261209stone","./npcs.js":"./npcs.js?v=20261209seedbook","./wardrobe.js":"./wardrobe.js?v=20261121restore1","./npc-outfits.js":"./npc-outfits.js?v=20261121restore1","./autumn.js":"./autumn.js?v=20261121restore1","./ghosts.js":"./ghosts.js?v=20261121restore1","./autumn-legacy.js":"./autumn-legacy.js?v=20261121restore1"}}</script>
+<script src="file-launch.js?v=20261121restore1"></script>
+<script type="module" src="main.js?v=20261209stone"></script>
 </body>
 </html>

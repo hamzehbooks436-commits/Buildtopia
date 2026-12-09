@@ -15,7 +15,7 @@ for (const furniture of FURNITURE) {
   assert.equal(TILE_DEFS[furniture.tile].solid, false, 'Furniture does not block rooms');
   assert.deepEqual(TILE_DEFS[furniture.tile].drops, [{ item: furniture.id, count: 1 }]);
   assert.ok(SHOP_ITEMS.some(offer => offer.item === furniture.id));
-  assert.ok(SHOP_SECTIONS.find(section => section.id === 'furniture').items.includes(furniture.id));
+  assert.ok(SHOP_SECTIONS.find(section => section.id === 'building').items.includes(furniture.id));
   world.set(6, 5, furniture.tile);
   assert.equal(World.fromSave(world.serialize()).get(6, 5), furniture.tile);
   const inventory = createInventory([{ itemId: furniture.id, count: 2 }]);

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { ITEM_DEFS, SHOP_ITEMS, TILE_DEFS, spliceResult } from "../definitions.js";
 import { World, generateWorld } from "../world.js";
 
-assert.equal(spliceResult(55, 2), "glass_block");
+assert.equal(spliceResult(55, 2), null);
 assert.equal(spliceResult(56, 2), null);
-assert.equal(spliceResult(56, 43), "ladder");
+assert.equal(spliceResult(56, 43), null);
 for (const item of ["sand_block", "wood_block", "glass_block", "door_block", "ladder", "checkpoint_block", "coconut_block", "wrench"]) assert.ok(ITEM_DEFS[item], `${item} is defined`);
 assert.equal(TILE_DEFS[58].solid, false);
 assert.equal(TILE_DEFS[59].ladder, true);
@@ -19,7 +19,7 @@ assert.equal(prices.moon_seed, 25);
 assert.equal(prices.pickaxe, 750);
 assert.equal(prices.checkpoint_block, 500);
 
-const beach = generateWorld("beach-sunset");
+const beach = generateWorld("beach");
 assert.equal(beach.worldType, "beach");
 for (const tile of [55, 61, 62, 63]) assert.ok(beach.foreground.includes(tile), `Beach contains tile ${tile}`);
 const saved = beach.serialize();

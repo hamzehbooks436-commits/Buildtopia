@@ -11,7 +11,8 @@ const placement = source.slice(source.indexOf('async function placeSelected()'),
 const mutation = source.slice(source.indexOf('async function mutateWorld('), source.indexOf('async function savePlayerState('));
 function game(first, second, mode = 'success') {
   const world = new World();
-  if (first) world.plant(5, 5, first);
+  if (TILE_DEFS[first].growTime) world.plant(5, 5, first);
+  else world.set(5, 5, first);
   const inventory = [{ itemId: second, count: 2 }]; // Full bag must still splice.
   let saved = world.serialize();
   const state = {
@@ -68,6 +69,44 @@ for (const tile of [13, 25, 1]) {
   await g.placeSelected();
   assert.equal(g.inventory[0].count, 2);
   assert.equal(g.world.get(5, 5), tile);
+  checks++;
+}
+for (const [ingredientA, ingredientB, result, material] of [
+  ['rock_seed', 'sand_seed', 'glass_block_seed', 'glass_block'],
+  ['yellow_flower_seed', 'wood_seed', 'ladder_seed', 'ladder'],
+  ['rock_seed', 'coal_seed', 'stone_wall_seed', 'stone_wall'],
+  ['rock_seed', 'wood_seed', 'stone_background_seed', 'stone_background'],
+]) {
+  for (const [first, second] of [[ingredientA, ingredientB], [ingredientB, ingredientA]]) {
+    const g = game(ITEM_DEFS[first].placesTile, second, 'retry');
+    await g.placeSelected();
+    const tile = ITEM_DEFS[result].placesTile;
+    assert.equal(g.world.get(5, 5), tile);
+    assert.equal(g.inventory[0].count, 1);
+    assert.equal(TILE_DEFS[tile].drops[0].item, result);
+    const restored = World.fromSave(g.world.serialize());
+    const ripeAt = restored.plantedTiles[0].plantedAt + TILE_DEFS[tile].growTime;
+    assert.equal(restored.updatePlants(ripeAt - 1), 0);
+    assert.equal(restored.updatePlants(ripeAt), 1);
+    const drops = TILE_DEFS[restored.get(5, 5)].harvest.drops;
+    assert.ok(drops.some(drop => drop.item === material));
+    assert.ok(drops.some(drop => drop.item === result));
+    checks++;
+  }
+}
+const sandTile = ITEM_DEFS.sand_block.placesTile;
+assert.ok(TILE_DEFS[sandTile].drops.some(drop => drop.item === 'sand_seed' && drop.chance === .5));
+const plantedSand = new World();
+const sandSeed = ITEM_DEFS.sand_seed.placesTile;
+plantedSand.plant(5, 5, sandSeed, 1000);
+assert.equal(plantedSand.updatePlants(1000 + TILE_DEFS[sandSeed].growTime), 1);
+assert.ok(TILE_DEFS[plantedSand.get(5, 5)].harvest.drops.some(drop => drop.item === 'sand_block'));
+
+for (const [tile, item] of [[2, 'sand_block'], [55, 'rock'], [43, 'wood_block'], [56, 'yellow_flower']]) {
+  const g = game(tile, item);
+  await g.placeSelected();
+  assert.equal(g.world.get(5, 5), tile, 'Block pairs leave the original tile in place');
+  assert.equal(g.inventory[0].count, 2, 'Rejected block pairs leave the inventory intact');
   checks++;
 }
 for (const restriction of ['locked', 'unreachable', 'pending']) {

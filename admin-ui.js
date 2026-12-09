@@ -1,5 +1,5 @@
 import { get, onValue, ref, set } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-database.js";
-import { ITEM_DEFS } from "./definitions.js";
+import { ITEM_DEFS, canonicalItemId } from "./definitions.js";
 import { isAdminAccount } from "./admin.js";
 import { normalizeNpc, grantItems, applyNpcOffer, drawNpc, nearNpc, quantity } from "./npcs.js";
 import { drawItemIcon } from "./ui.js";
@@ -12,9 +12,9 @@ function button(text, callback, className) { const el = node("button", text, cla
 function field(parent, label, input) { const el = node("label", label); el.append(input); parent.append(el); return input; }
 function input(type, value, maxLength) { const el = node("input"); el.type = type; el.value = value ?? ""; if (maxLength) el.maxLength = maxLength; return el; }
 function textArea(value) { const el = node("textarea"); el.value = value ?? ""; el.maxLength = 2000; el.rows = 3; return el; }
-function itemSelect(value = "rock", entries = catalog) { const el = node("select"); for (const [id, def] of entries) { const option = node("option", def.name); option.value = id; el.append(option); } el.value = value; return el; }
+function itemSelect(value = "rock", entries = catalog) { const el = node("select"); for (const [id, def] of entries) { const option = node("option", def.name); option.value = id; el.append(option); } el.value = canonicalItemId(value); return el; }
 function numberInput(value) { const el = input("number", value); el.min = "1"; el.step = "1"; el.required = true; return el; }
-function itemsLabel(lines, alternatives = []) { return [...Object.values(lines ?? {}).map(line => `${line.amount.toLocaleString()} ${ITEM_DEFS[line.itemId]?.name ?? line.itemId}`), ...Object.values(alternatives).map(line => `${line.amount} ${line.label}`)].join(", ") || "Nothing"; }
+function itemsLabel(lines, alternatives = []) { return [...Object.values(lines ?? {}).map(line => `${line.amount.toLocaleString()} ${ITEM_DEFS[canonicalItemId(line.itemId)]?.name ?? line.itemId}`), ...Object.values(alternatives).map(line => `${line.amount} ${line.label}`)].join(", ") || "Nothing"; }
 
 export function createAdminTools(game) {
   const admin = isAdminAccount(game.user, game.localMode);

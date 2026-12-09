@@ -386,10 +386,10 @@ function generateIceWorld() {
   return world;
 }
 
-export function generateWorld(worldName = "") {
-  if (/^(autumn|fall)/i.test(String(worldName))) return buildAutumnWorld(new World());
-  if (/^(ice|snow)/i.test(String(worldName))) return generateIceWorld();
-  if (String(worldName).toLowerCase().startsWith("beach")) return generateBeachWorld();
+export function generateWorld(worldType = "sky") {
+  if (worldType === "autumn") return buildAutumnWorld(new World());
+  if (worldType === "ice") return generateIceWorld();
+  if (worldType === "beach") return generateBeachWorld();
   const world = new World();
   for (let x = 0; x < world.width; x += 1) {
     const rolling = Math.sin(x * .19) * 1.7 + Math.sin(x * .067) * 3.4;

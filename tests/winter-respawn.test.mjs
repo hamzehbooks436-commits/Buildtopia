@@ -3,7 +3,7 @@ import { World, generateWorld } from '../world.js';
 
 const hour = 3600000;
 const count = (world, tile) => world.foreground.filter(value => value === tile).length;
-const world = generateWorld('snow-respawn');
+const world = generateWorld('ice');
 const start = world.winterGrownAt;
 assert.equal(world.updateWinterResources(start + hour - 1, 0), 0);
 world.updateWinterResources(start + hour, .5);
@@ -26,12 +26,12 @@ for (let i = 0; i < restored.foreground.length; i++) {
   const x = i % restored.width, y = Math.floor(i / restored.width);
   assert.ok(restored.isSolid(x, y + 1), 'Spawns stand on ground');
 }
-const blocked = generateWorld('ice-blocked');
+const blocked = generateWorld('ice');
 blocked.foreground.fill(68);
 assert.equal(blocked.updateWinterResources(blocked.winterGrownAt + hour, 0), 0);
 assert.ok(blocked.foreground.every(tile => tile === 68), 'Occupied tiles are never overwritten');
-for (const name of ['garden', 'beach-test']) {
-  const other = generateWorld(name);
+for (const type of ['sky', 'beach']) {
+  const other = generateWorld(type);
   assert.equal(other.updateWinterResources(other.winterGrownAt + hour, 0), 0);
   assert.equal(count(other, 73), 0);
 }

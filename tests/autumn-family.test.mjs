@@ -36,7 +36,7 @@ test('old 128-wide saves expand without shifting crops, builds, walls, or captur
 });
 
 test('family payments and rewards are exact, repeatable, and accept mixed autumn trees', () => {
-  const family = generateWorld('autumn-family').familyNpcs;
+  const family = generateWorld('autumn').familyNpcs;
   for (const [id, npc] of Object.entries(family)) assert.equal(normalizeNpc(npc).x, npc.x);
   const pumpkin = family['family-mother'].offers.trade;
   const bag = { slots: [{ itemId: 'pumpkin_block', count: 20 }, null, null], size: 3 };
@@ -60,7 +60,7 @@ test('family payments and rewards are exact, repeatable, and accept mixed autumn
 });
 
 test('family house walls, foundations and interiors resist mining and blocked doorways', async () => {
-  const world = generateWorld('fall-protection'), source = fs.readFileSync(new URL('../main.js', import.meta.url), 'utf8');
+  const world = generateWorld('autumn'), source = fs.readFileSync(new URL('../main.js', import.meta.url), 'utf8');
   const house = world.familyHouse;
   for (const point of [[house.left, 36], [house.right, 38], [205, 39], [209, 38]]) assert.equal(world.isProtected(...point), true);
   assert.equal(world.isProtected(house.right + 1, 38), false);
@@ -77,7 +77,7 @@ test('family house walls, foundations and interiors resist mining and blocked do
 });
 
 test('only one ghost spawns per real hour with a persisted cap of two wild ghosts', () => {
-  const world = generateWorld('fall-clock'), start = world.ghostSpawnedAt;
+  const world = generateWorld('autumn'), start = world.ghostSpawnedAt;
   assert.equal(updateGhostSpawns(world, start + hour - 1), 0);
   assert.equal(updateGhostSpawns(world, start + hour), 1);
   assert.equal(Object.values(world.ghosts).filter(ghost => !ghost.caughtBy).length, 2);

@@ -381,6 +381,23 @@ export function createTileAtlas() {
     return flame < .4 ? "#fff6bb" : flame < .75 ? "#ffd454" : "#ff883e";
   });
 
+  // Sand, glass and ladder seeds and their mature plants.
+  const sandPalette = ["#f4d27b", "#ca9944", "#fff5b4"];
+  const glassPalette = ["#9de8f2", "#4f96e8", "#dbfbff"];
+  const ladderPalette = ["#d79b51", "#956038", "#ffd18b"];
+  seedArt([4, 368, 18, 18], sandPalette);
+  sproutArt([26, 368, 20, 20], "#a77d3c", sandPalette);
+  seedArt([50, 368, 18, 18], glassPalette);
+  sproutArt([72, 368, 20, 20], "#4c838e", glassPalette);
+  seedArt([96, 368, 18, 18], ladderPalette);
+  sproutArt([118, 368, 20, 20], "#875336", ladderPalette);
+  const stoneWallPalette = ["#c5c0b5", "#776e5e", "#f5f0e5"];
+  const stoneBackgroundPalette = ["#93989d", "#4c535b", "#d7dce0"];
+  seedArt([142, 368, 18, 18], stoneWallPalette);
+  sproutArt([164, 368, 20, 20], "#776e5e", stoneWallPalette);
+  seedArt([188, 368, 18, 18], stoneBackgroundPalette);
+  sproutArt([210, 368, 20, 20], "#4c535b", stoneBackgroundPalette);
+
   // Dirt Seed [3,193,18,18]
   seedArt([3, 193, 18, 18], ["#70e65d", "#2ab66c", "#c3ff81"]);
 
@@ -489,8 +506,12 @@ export function createTileAtlas() {
 }
 
 export async function loadAssets() {
-  const sky = await loadImage("./skytexture.jpg");
-  return { sky, sunsetSky: createSunsetSky(), winterDaySky: createWinterSky(false), winterNightSky: createWinterSky(true), tiles: createTileAtlas() };
+  const [sky, stoneWall, stoneBackground] = await Promise.all([
+    loadImage("./skytexture.jpg"),
+    loadImage("./stone-wall-sprites.webp"),
+    loadImage("./rock-background-sprites.webp"),
+  ]);
+  return { sky, sunsetSky: createSunsetSky(), winterDaySky: createWinterSky(false), winterNightSky: createWinterSky(true), tiles: createTileAtlas(), stoneWall, stoneBackground };
 }
 
 export function createWinterSky(night) {

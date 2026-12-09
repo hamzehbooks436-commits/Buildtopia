@@ -15,34 +15,32 @@ const count = (world, tile) => Array.from(world.foreground).filter(value => valu
 const source = fs.readFileSync(new URL('../main.js', import.meta.url), 'utf8');
 
 test('autumn worlds are wider, flatter and sparse, with no ponds or structure labels', () => {
-  for (const name of ['autumn-woods', 'fall-village', 'AUTUMN-test', 'FallTest']) {
-    const world = generateWorld(name);
-    assert.equal(world.worldType, 'autumn');
-    assert.equal(world.width, 256);
-    assert.equal(world.height, 72);
-    for (const tile of [81, 89, 90, 91, 92, 93, 94, 95, 96, 97]) assert.ok(count(world, tile) > 0);
-    assert.equal(count(world, 61), 0);
-    assert.ok(Math.max(...world.surface) - Math.min(...world.surface) <= 2);
-    assert.ok([90, 91, 92].reduce((sum, tile) => sum + count(world, tile), 0) < 15);
-    assert.equal(count(world, 87), 5);
-    assert.equal(world.get(16, 38), 6);
-    assert.ok(world.isSolid(16, 39));
-    assert.equal(Object.keys(world.ghosts).length, 1);
-    assert.ok(world.background.includes(88));
-    assert.deepEqual(world.generatedPlaces, []);
-    assert.equal(Object.keys(world.familyNpcs).length, 3);
-    for (const [right, floor] of [[100, 39], [216, 39]]) {
-      assert.equal(world.get(right, floor - 1), 0);
-      assert.equal(world.get(right, floor - 2), 0);
-      assert.equal(world.isSolid(right, floor - 1), false);
-    }
-    assert.deepEqual(World.fromSave(world.serialize()).serialize(), world.serialize());
+  const world = generateWorld('autumn');
+  assert.equal(world.worldType, 'autumn');
+  assert.equal(world.width, 256);
+  assert.equal(world.height, 72);
+  for (const tile of [81, 89, 90, 91, 92, 93, 94, 95, 96, 97]) assert.ok(count(world, tile) > 0);
+  assert.equal(count(world, 61), 0);
+  assert.ok(Math.max(...world.surface) - Math.min(...world.surface) <= 2);
+  assert.ok([90, 91, 92].reduce((sum, tile) => sum + count(world, tile), 0) < 15);
+  assert.equal(count(world, 87), 5);
+  assert.equal(world.get(16, 38), 6);
+  assert.ok(world.isSolid(16, 39));
+  assert.equal(Object.keys(world.ghosts).length, 1);
+  assert.ok(world.background.includes(88));
+  assert.deepEqual(world.generatedPlaces, []);
+  assert.equal(Object.keys(world.familyNpcs).length, 3);
+  for (const [right, floor] of [[100, 39], [216, 39]]) {
+    assert.equal(world.get(right, floor - 1), 0);
+    assert.equal(world.get(right, floor - 2), 0);
+    assert.equal(world.isSolid(right, floor - 1), false);
   }
+  assert.deepEqual(World.fromSave(world.serialize()).serialize(), world.serialize());
   assert.equal(generateWorld('normal-autumn').worldType, 'sky');
 });
 
 test('hourly leaves persist their deadline, count placed batches, preserve builds, and never grow crops', () => {
-  const world = generateWorld('fall-leaves'), start = world.autumnGrownAt;
+  const world = generateWorld('autumn'), start = world.autumnGrownAt;
   world.foreground[world.foreground.indexOf(87)] = 0;
   assert.equal(world.updateAutumnResources(start + hour - 1), 0);
   const restored = World.fromSave(world.serialize());
@@ -54,7 +52,7 @@ test('hourly leaves persist their deadline, count placed batches, preserve build
   assert.equal(count(restored, 87), 6, 'Placed blocks are not deleted to enforce a spawn cap');
   assert.equal(restored.autumnGrownAt, start + 3 * hour);
   assert.ok(TILE_DEFS[87].drops.every(drop => !drop.item.endsWith('_seed')));
-  const blocked = generateWorld('fall-blocked'); blocked.foreground.fill(56);
+  const blocked = generateWorld('autumn'); blocked.foreground.fill(56);
   assert.equal(blocked.updateAutumnResources(blocked.autumnGrownAt + hour), 0);
   assert.ok(blocked.foreground.every(tile => tile === 56));
   assert.equal(generateWorld('garden').updateAutumnResources(Date.now() + hour), 0);
@@ -106,14 +104,14 @@ test('pumpkin and torch splice in either order with retry-safe placement and ref
 
 test('all tree types drop background walls; planted autumn trees retain autumn colours', () => {
   for (const tree of [20, 62, 69, 90, 91, 92]) assert.ok(TILE_DEFS[tree].harvest.drops.some(drop => drop.item === 'wood_background' && drop.count === 2));
-  const world = generateWorld('autumn-garden'); world.plant(18, 37, 75, 100);
+  const world = generateWorld('autumn'); world.plant(18, 37, 75, 100);
   world.updatePlants(30100); assert.ok([90, 91, 92].includes(world.get(18, 37)));
   const regular = new World(); regular.plant(18, 37, 75, 100); regular.updatePlants(30100);
   assert.equal(regular.get(18, 37), 20);
 });
 
 test('wood walls coexist with foreground builds, survive saves, and can be mined', async () => {
-  const world = generateWorld('autumn-walls'); world.setBackground(18, 36, 88); world.set(18, 36, 56);
+  const world = generateWorld('autumn'); world.setBackground(18, 36, 88); world.set(18, 36, 56);
   const restored = World.fromSave(world.serialize()); assert.equal(restored.getBackground(18, 36), 88);
   restored.set(18, 36, 0);
   const breakSource = source.slice(source.indexOf('async function completeBreak('), source.indexOf('function updateBreaking('));
@@ -127,7 +125,7 @@ test('wood walls coexist with foreground builds, survive saves, and can be mined
 });
 
 test('ghost capture is exclusive, retry-safe, saved across worlds, and follows its player', () => {
-  const world = generateWorld('fall-pets'); const [id, ghost] = Object.entries(world.ghosts)[0];
+  const world = generateWorld('autumn'); const [id, ghost] = Object.entries(world.ghosts)[0];
   const pos = ghostPosition(ghost, 1000), player = { x: pos.x, y: pos.y, width: 22, height: TILE_SIZE, facing: 1 };
   assert.equal(findGhost(world, player, pos, 1000).id, id);
   assert.equal(findGhost(world, { ...player, x: 100000 }, null, 1000), null);
@@ -152,7 +150,7 @@ test('ghost capture is exclusive, retry-safe, saved across worlds, and follows i
 });
 
 test('failed pet save recovers the claimed ghost exactly once without consuming the tool', async () => {
-  const world = generateWorld('autumn-retry'), [id, ghost] = Object.entries(world.ghosts)[0];
+  const world = generateWorld('autumn'), [id, ghost] = Object.entries(world.ghosts)[0];
   const pos = ghostPosition(ghost), inventory = [{ itemId: 'ghost_buster', count: 1 }];
   let failSave = true;
   const state = { world, worldKey: 'autumn-retry', user: { uid: 'alice' }, inventory, selectedSlot: 0,

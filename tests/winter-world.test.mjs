@@ -5,29 +5,30 @@ import { TILE_DEFS, ITEM_DEFS } from '../definitions.js';
 import { WINTER_CYCLE_MS, winterWeather } from '../winter.js';
 import { drawSky, drawWinterSnow } from '../ui.js';
 
-for (const name of ['ice', 'ice-kingdom', 'snow-land', 'SNOW_HILLS', 'ICE_COURSE']) {
-  const world = generateWorld(name);
-  assert.equal(world.worldType, 'ice');
-  assert.ok(world.foreground.includes(68));
-  assert.ok(world.foreground.includes(69));
-  assert.ok(!world.foreground.includes(5), 'Winter ground has no lava layer');
-  for (let x = 72; x <= 113; x++) {
-    assert.equal(world.surface[x], 39);
-    assert.equal(world.get(x, 39), 66, 'Frozen lake has an unbroken slippery surface');
-  }
-  for (let x = 0; x < world.width; x++) assert.equal(world.get(x, world.height - 1), 3);
-  assert.equal(world.get(16, world.surface[16] - 1), 6, 'White Door is accessible');
-  const player = createPlayer(18 * 32, (world.surface[18] - 3) * 32);
-  for (let frame = 0; frame < 180; frame++) updatePlayer(player, world, {}, 1 / 60);
-  assert.ok(player.grounded, 'Spawn lands safely on snow');
-  assert.equal(player.y + player.height, world.surface[18] * 32);
-  const save = world.serialize();
-  assert.deepEqual(World.fromSave(save).serialize(), save, 'Winter tiles and type persist');
-  world.updateFlowers(Date.now() + 7200000);
-  assert.ok(!world.foreground.some(tile => tile >= 40 && tile <= 43), 'Winter worlds do not sprout summer flowers');
+const world = generateWorld('ice');
+assert.equal(world.worldType, 'ice');
+assert.ok(world.foreground.includes(68));
+assert.ok(world.foreground.includes(69));
+assert.ok(!world.foreground.includes(5), 'Winter ground has no lava layer');
+for (let x = 72; x <= 113; x++) {
+  assert.equal(world.surface[x], 39);
+  assert.equal(world.get(x, 39), 66, 'Frozen lake has an unbroken slippery surface');
 }
-assert.equal(generateWorld('beach-test').worldType, 'beach');
-assert.equal(generateWorld('garden').worldType, 'sky');
+for (let x = 0; x < world.width; x++) assert.equal(world.get(x, world.height - 1), 3);
+assert.equal(world.get(16, world.surface[16] - 1), 6, 'White Door is accessible');
+const player = createPlayer(18 * 32, (world.surface[18] - 3) * 32);
+for (let frame = 0; frame < 180; frame++) updatePlayer(player, world, {}, 1 / 60);
+assert.ok(player.grounded, 'Spawn lands safely on snow');
+assert.equal(player.y + player.height, world.surface[18] * 32);
+const save = world.serialize();
+assert.deepEqual(World.fromSave(save).serialize(), save, 'Winter tiles and type persist');
+world.updateFlowers(Date.now() + 7200000);
+assert.ok(!world.foreground.some(tile => tile >= 40 && tile <= 43), 'Winter worlds do not sprout summer flowers');
+assert.equal(generateWorld('beach').worldType, 'beach');
+assert.equal(generateWorld().worldType, 'sky');
+for (const formerPrefix of ['beach-test', 'ice-kingdom', 'snow-land', 'AUTUMN-woods', 'FallVillage']) {
+  assert.equal(generateWorld(formerPrefix).worldType, 'sky');
+}
 assert.equal(ITEM_DEFS.snow_block.placesTile, 68);
 assert.ok(TILE_DEFS[68].drops.some(drop => drop.item === 'snow_block' && drop.count === 1));
 assert.ok(TILE_DEFS[68].drops.some(drop => drop.item === 'snowball' && drop.count === 3));
@@ -67,4 +68,4 @@ try {
   drawWinterSnow(ctx, { x: 0, y: 0 }, 900, 520);
   assert.ok(flakes > 0);
 } finally { Date.now = originalNow; }
-console.log('Winter prefixes, terrain, spawn, mining, persistence, day/night, aurora and snowfall checks passed.');
+console.log('World type selection, winter terrain, spawn, mining, persistence, day/night, aurora and snowfall checks passed.');

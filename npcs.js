@@ -1,4 +1,4 @@
-import { ITEM_DEFS } from "./definitions.js";
+import { ITEM_DEFS, canonicalItemId } from "./definitions.js";
 import { addItem, countItem, removeItem } from "./inventory.js";
 import { TILE_SIZE, WORLD_WIDTH, WORLD_HEIGHT } from "./config.js";
 import { NPC_OUTFIT_BY_ID, drawNpcClothes } from "./npc-outfits.js";
@@ -11,6 +11,7 @@ export function quantity(value) {
 
 export function grantItems(slots, itemId, amount) {
   amount = quantity(amount);
+  itemId = canonicalItemId(itemId);
   if (!ITEM_DEFS[itemId]) throw new Error("Choose an existing item.");
   const next = slots.map(slot => slot ? { ...slot } : null);
   let index = next.findIndex(slot => slot?.itemId === itemId);
@@ -25,17 +26,18 @@ export function grantItems(slots, itemId, amount) {
 function lines(value) {
   const totals = new Map();
   for (const line of Object.values(value ?? {})) {
-    if (!ITEM_DEFS[line.itemId]) throw new Error("Choose an existing item for each row.");
-    const total = (totals.get(line.itemId) ?? 0) + quantity(line.amount);
+    const itemId = canonicalItemId(line.itemId);
+    if (!ITEM_DEFS[itemId]) throw new Error("Choose an existing item for each row.");
+    const total = (totals.get(itemId) ?? 0) + quantity(line.amount);
     if (!Number.isSafeInteger(total)) throw new Error("The total quantity is too large.");
-    totals.set(line.itemId, total);
+    totals.set(itemId, total);
   }
   return [...totals].map(([itemId, amount]) => ({ itemId, amount }));
 }
 
 function anyLines(value) {
   return Object.values(value ?? {}).map(line => {
-    const itemIds = [...new Set(line.itemIds ?? [])];
+    const itemIds = [...new Set((line.itemIds ?? []).map(canonicalItemId))];
     if (!itemIds.length || itemIds.some(id => !ITEM_DEFS[id])) throw new Error("Choose existing items for the alternative payment.");
     return { itemIds, amount: quantity(line.amount), label: String(line.label ?? "items in any mix") };
   });

@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict';
 import { ADMIN_UID, isAdminAccount } from '../admin.js';
-import { ITEM_DEFS, TILE_DEFS } from '../definitions.js';
+import { ITEM_DEFS, TILE_DEFS, canonicalItemId } from '../definitions.js';
 import { applyNpcOffer, grantItems, normalizeNpc, quantity, npcAtPoint } from '../npcs.js';
 import { countItem, createInventory } from '../inventory.js';
 
 assert.equal(isAdminAccount({uid: ADMIN_UID}), true);
 assert.equal(isAdminAccount({uid: 'someone-else', displayName: 'admin', role: 'admin'}), false);
 assert.equal(isAdminAccount({uid: ADMIN_UID}, true), false);
-for (const id of Object.keys(TILE_DEFS)) if (Number(id)) assert.ok(Object.values(ITEM_DEFS).some(item => item.placesTile === Number(id)), `Tile ${id} can be granted`);
+for (const id of Object.keys(TILE_DEFS).map(Number).filter(Boolean)) {
+  const original = "tile_" + id;
+  const replacement = canonicalItemId(original);
+  if (replacement === original) assert.ok(Object.values(ITEM_DEFS).some(item => item.placesTile === id));
+  else {
+    assert.equal(ITEM_DEFS[original], undefined);
+    assert.deepEqual(createInventory([{ itemId: original, count: 27 }], 1)[0], { itemId: replacement, count: 27 });
+    assert.equal(TILE_DEFS[ITEM_DEFS[replacement].placesTile].growsInto, id);
+  }
+}
 const full = [{itemId:'rock',count:999},{itemId:'dirt_block',count:999}];
 const granted = grantItems(full, 'snow_block', 1000000);
 assert.equal(granted.length, 3);
@@ -17,6 +26,12 @@ const sparse = createInventory({'12':{itemId:'rock',count:5000}},20);
 assert.equal(sparse[12].count,5000,'Firebase sparse slot maps preserve admin grants');
 assert.equal(sparse[0],null,'Sparse map does not give starter items');
 for (const n of [0, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER+1]) assert.throws(() => quantity(n));
+
+const oldCropOffer = { requires: [{itemId:'tile_25', amount:1}], rewards: [{itemId:'tile_26', amount:2}] };
+const oldCropBag = { slots: createInventory([{itemId:'tile_25', count:1}], 2), size: 2 };
+const convertedOffer = applyNpcOffer(oldCropBag, oldCropOffer, 'old-crop-offer', 'legacy-request');
+assert.equal(countItem(convertedOffer.slots, 'clay_seed'), 0);
+assert.equal(countItem(convertedOffer.slots, 'rock_seed'), 2);
 
 const bag = {slots:[{itemId:'rock',count:5},null],size:2};
 const offer = {requires:[{itemId:'rock',amount:2},{itemId:'rock',amount:3}],rewards:[{itemId:'gems',amount:10}],repeatable:false};

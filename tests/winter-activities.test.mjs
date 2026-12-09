@@ -8,7 +8,7 @@ import { createPlayer, updatePlayer } from '../player.js';
 import { removeItem, addItem } from '../inventory.js';
 import { TILE_DEFS, ITEM_DEFS, SHOP_ITEMS } from '../definitions.js';
 
-const winter = generateWorld('snow-adventure');
+const winter = generateWorld('ice');
 assert.ok(winter.foreground.includes(70));
 assert.ok(winter.foreground.includes(71));
 assert.equal(winter.penguinHomes.length, 4);

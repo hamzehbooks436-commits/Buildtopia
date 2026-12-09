@@ -1,5 +1,5 @@
 import { INVENTORY_SIZE } from "./config.js";
-import { ITEM_DEFS } from "./definitions.js";
+import { ITEM_DEFS, canonicalItemId } from "./definitions.js";
 
 export function createInventory(saved = null, size = INVENTORY_SIZE) {
   const slots = Array.from({ length: size }, () => null);
@@ -8,7 +8,8 @@ export function createInventory(saved = null, size = INVENTORY_SIZE) {
     Object.entries(saved).forEach(([key, slot]) => {
       const index = Number(key);
       if (!Number.isInteger(index) || index < 0 || index >= size) return;
-      if (slot && ITEM_DEFS[slot.itemId] && Number.isSafeInteger(slot.count) && slot.count > 0) slots[index] = { itemId: slot.itemId, count: slot.count };
+      const itemId = canonicalItemId(slot?.itemId);
+      if (slot && ITEM_DEFS[itemId] && Number.isSafeInteger(slot.count) && slot.count > 0) slots[index] = { itemId, count: slot.count };
     });
     return slots;
   }
@@ -22,6 +23,7 @@ export function createInventory(saved = null, size = INVENTORY_SIZE) {
 }
 
 export function addItem(inventory, itemId, amount = 1) {
+  itemId = canonicalItemId(itemId);
   if (!ITEM_DEFS[itemId] || !Number.isFinite(amount) || amount <= 0) return false;
   amount = Math.floor(amount);
   const capacity = inventory.reduce((total, slot) => {
@@ -51,6 +53,7 @@ export function addItem(inventory, itemId, amount = 1) {
 }
 
 export function removeItem(inventory, itemId, amount = 1) {
+  itemId = canonicalItemId(itemId);
   let remaining = amount;
   for (let index = 0; index < inventory.length && remaining; index += 1) {
     const slot = inventory[index];
@@ -64,5 +67,6 @@ export function removeItem(inventory, itemId, amount = 1) {
 }
 
 export function countItem(inventory, itemId) {
+  itemId = canonicalItemId(itemId);
   return inventory.reduce((count, slot) => count + (slot?.itemId === itemId ? slot.count : 0), 0);
 }

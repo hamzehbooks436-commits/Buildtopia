@@ -1,10 +1,10 @@
 import { applyClothing, wardrobeState } from "./wardrobe.js";
 import { loadAssets } from "./assets.js";
 import { HOTBAR_SIZE, INVENTORY_SIZE, MAX_INVENTORY_SIZE, PHYSICS, REACH, TILE_SIZE, WORLD_HEIGHT, WORLD_WIDTH } from "./config.js";
-import { ITEM_DEFS, SEED_RECIPES, TILE_DEFS, spliceResult } from "./definitions.js";
+import { ITEM_DEFS, SEED_RECIPES, TILE_DEFS, canonicalItemId, spliceResult } from "./definitions.js";
 import { addItem, countItem, createInventory, removeItem } from "./inventory.js";
 import { createPlayer, playerOverlapsTile, playerTouchesTile, respawnPlayer, updatePlayer } from "./player.js";
-import { drawCrosshair, drawHotbar, drawHud, drawInventoryPanel, drawPlayer, drawShop, drawSky, drawTile, drawWinterSnow, drawWinterActivities, drawWorldLighting, shopActionAt } from "./ui.js";
+import { drawCrosshair, drawHud, drawItemIcon, drawPlayer, drawShop, drawSky, drawTile, drawWinterSnow, drawWinterActivities, drawWorldLighting, formatStackCount, shopActionAt } from "./ui.js";
 import { World, generateWorld } from "./world.js";
 import { buildIgloo, canPlaceIgloo, iglooTiles } from "./igloo.js";
 import { createSnowball, WinterActivities } from "./winter-activities.js";
@@ -72,13 +72,20 @@ const context = canvas.getContext("2d");
 const loadingCard = document.querySelector("#loading-card");
 const loadingTitle = document.querySelector("#loading-title");
 const loadingMessage = document.querySelector("#loading-message");
+const worldTypePicker = document.querySelector("#world-type-picker");
 const leaveButton = document.querySelector("#leave-button");
 const shopButton = document.querySelector("#shop-button");
-const bagButton = document.querySelector("#bag-button");
-const recipesButton = document.querySelector("#recipes-button");
-const recipesPanel = document.querySelector("#recipes-panel");
+const inventoryDock = document.querySelector("#inventory-dock");
+const inventoryToggle = document.querySelector("#inventory-toggle");
+const inventoryHotbar = document.querySelector("#inventory-hotbar");
+const inventoryBag = document.querySelector("#inventory-bag");
+const inventorySelection = document.querySelector("#inventory-selection");
+const recipeBook = document.querySelector("#recipe-book");
+const recipeBookItem = document.querySelector("#recipe-book-item");
 const recipesClose = document.querySelector("#recipes-close");
-const recipesList = document.querySelector("#recipes-list");
+const lightRecipes = document.querySelector("#book-light-recipes");
+const clayRecipes = document.querySelector("#book-clay-recipes");
+const buildingRecipes = document.querySelector("#book-building-recipes");
 const doorSettings = document.querySelector("#door-settings");
 const doorSettingsForm = document.querySelector("#door-settings-form");
 const doorDestination = document.querySelector("#door-destination");
@@ -102,8 +109,12 @@ const requestedName = params.get("name") || worldKey;
 const localMode = localStorage.getItem("buildtopiaLocalMode") === "true";
 let assets, world, inventory, inventorySize = INVENTORY_SIZE, player, user, username = "Explorer", worldStateRef, playerStateRef, presenceRef, gamePresenceRef, metaRef, inventoryRef, worldLockedBy = null;
 let shopPage = 0;
-let running = false, lastFrame = 0, lastPlayerSave = 0, lastPresenceUpdate = 0, lastPlantCheck = 0, selectedSlot = 0, hotbarLayout = null, shopOpen = false, shopSection = null, shopLayout = null, inventoryOpen = false, invLayout = null, recipesOpen = false, pendingWorldChange = false, remotePlayers = {};
-const drag = { from: -1 };
+let running = false, lastFrame = 0, lastPlayerSave = 0, lastPresenceUpdate = 0, lastPlantCheck = 0, selectedSlot = 0, shopOpen = false, shopSection = null, shopLayout = null, inventoryOpen = false, recipesOpen = false, pendingWorldChange = false, remotePlayers = {};
+const inventoryButtons = [];
+let movingInventorySlot = null;
+let draggedInventorySlot = null;
+let inventoryPress = null;
+let heldInventoryButton = null;
 const camera = { x: 0, y: 0 };
 const ZOOM_MIN = .6, ZOOM_MAX = 2.5;
 let zoom = 1;
@@ -232,6 +243,20 @@ function bouncePadAge(x, y) {
 }
 let playerCheckpoint = null, lastDoorKey = "", doorSettingsTarget = null, activeTrade = null, activeTradeRef = null, tradeSubscription = null;
 
+async function chooseWorldType() {
+  document.querySelector("#world-type-name").textContent = requestedName;
+  worldTypePicker.returnValue = "";
+  const choice = new Promise((resolve) => {
+    worldTypePicker.addEventListener("close", () => resolve(worldTypePicker.returnValue), { once: true });
+  });
+  worldTypePicker.showModal();
+  loadingCard.classList.add("is-hidden");
+  const worldType = await choice;
+  if (worldType) loadingCard.classList.remove("is-hidden");
+  else window.location.replace("hub.html");
+  return worldType;
+}
+
 function fail(message) { loadingTitle.textContent = "Could not enter world"; loadingMessage.textContent = message; loadingCard.classList.remove("is-hidden"); }
 function notify(message) { toast.message = message; toast.timeLeft = 2.4; }
 function resize() { canvas.width = Math.max(320, window.innerWidth); canvas.height = Math.max(320, window.innerHeight); context.imageSmoothingEnabled = false; }
@@ -239,9 +264,119 @@ function stopBreaking() { Object.assign(breaking, { active: false, progress: 0, 
 const ONLINE_WINDOW = 30000;
 function isFresh(entry) { return Boolean(entry) && Date.now() - (entry.updatedAt || 0) < ONLINE_WINDOW; }
 function onlineCount() { let total = 1; Object.entries(remotePlayers).forEach(([uid, remote]) => { if (uid !== user?.uid && isFresh(remote)) total += 1; }); return total; }
-function setRecipesOpen(open) { recipesOpen = open; recipesPanel.hidden = !open; recipesButton.setAttribute("aria-expanded", String(open)); if (open) { setShopOpen(false); setInventoryOpen(false); } stopBreaking(); }
-function setShopOpen(open) { shopOpen = open; shopPage = 0; shopSection = null; shopLayout = null; shopButton.setAttribute("aria-expanded", String(open)); shopButton.textContent = open ? "Close market" : "Sky Market"; if (open && recipesOpen) setRecipesOpen(false); if (open) stopBreaking(); }
-function setInventoryOpen(open) { inventoryOpen = open; bagButton.setAttribute("aria-expanded", String(open)); if (open && recipesOpen) setRecipesOpen(false); if (open) if (open) stopBreaking(); }
+function setRecipesOpen(open) {
+  if (open === recipesOpen) return;
+  if (open) {
+    if (!inventoryOpen || !tradePanel.hidden || !doorSettings.hidden || adminTools?.isOpen()) return;
+    cancelInventoryPress();
+    movingInventorySlot = draggedInventorySlot = null;
+    renderInventory();
+    resetGameInput();
+    recipeBook.showModal();
+  } else {
+    recipeBook.close();
+  }
+  recipesOpen = open;
+}
+
+function setShopOpen(open) {
+  shopOpen = open;
+  shopPage = 0;
+  shopSection = null;
+  shopLayout = null;
+  shopButton.setAttribute("aria-expanded", String(open));
+  shopButton.textContent = open ? "Close market" : "Sky Market";
+  if (open) {
+    if (recipesOpen) setRecipesOpen(false);
+    setInventoryOpen(false);
+    stopBreaking();
+  }
+  inventoryDock.hidden = !running || open;
+}
+
+function setInventoryOpen(open) {
+  if (open === inventoryOpen) return;
+  if (open) {
+    if (!running || !tradePanel.hidden || !doorSettings.hidden || adminTools?.isOpen() || inventoryBusy) return;
+    if (shopOpen) setShopOpen(false);
+    if (recipesOpen) setRecipesOpen(false);
+    resetGameInput();
+  } else {
+    cancelInventoryPress();
+    movingInventorySlot = draggedInventorySlot = null;
+    heldInventoryButton = null;
+    if (inventoryBag.contains(document.activeElement)) inventoryToggle.focus();
+  }
+  inventoryOpen = open;
+  inventoryBag.hidden = !open;
+  if (open) inventoryBag.scrollTop = 0;
+  inventoryToggle.setAttribute("aria-expanded", String(open));
+  renderInventory();
+}
+
+function createInventoryButton(index) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "inventory-slot";
+  button.dataset.slot = index;
+
+  const icon = document.createElement("canvas");
+  icon.width = icon.height = 32;
+  icon.setAttribute("aria-hidden", "true");
+  const count = document.createElement("span");
+  count.className = "inventory-slot-count";
+  count.setAttribute("aria-hidden", "true");
+  button.append(icon, count);
+
+  if (index < HOTBAR_SIZE) {
+    const key = document.createElement("span");
+    key.className = "inventory-slot-key";
+    key.textContent = index + 1;
+    key.setAttribute("aria-hidden", "true");
+    button.append(key);
+    inventoryHotbar.append(button);
+  } else {
+    inventoryBag.append(button);
+  }
+  return button;
+}
+
+function renderInventory() {
+  while (inventoryButtons.length > inventory.length) inventoryButtons.pop().remove();
+  if (movingInventorySlot !== null && !inventory[movingInventorySlot]) movingInventorySlot = null;
+
+  inventory.forEach((slot, index) => {
+    const button = inventoryButtons[index] ?? (inventoryButtons[index] = createInventoryButton(index));
+    const [icon, count] = button.children;
+    const itemId = slot?.itemId ?? "";
+    if (button.dataset.item !== itemId) {
+      button.dataset.item = itemId;
+      button.draggable = Boolean(slot);
+      icon.hidden = !slot;
+      if (slot) {
+        const iconContext = icon.getContext("2d");
+        iconContext.clearRect(0, 0, icon.width, icon.height);
+        iconContext.imageSmoothingEnabled = false;
+        drawItemIcon(iconContext, assets, itemId, 0, 0, icon.width);
+      }
+    }
+    const countLabel = slot ? formatStackCount(slot.count) : "";
+    if (count.textContent !== countLabel) count.textContent = countLabel;
+
+    const slotName = index < HOTBAR_SIZE ? `Hotbar ${index + 1}` : `Backpack ${index - HOTBAR_SIZE + 1}`;
+    const label = slot ? `${slotName}, ${ITEM_DEFS[itemId].name}, ${slot.count}` : `${slotName}, empty`;
+    if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+    const selected = String(index === selectedSlot);
+    if (button.getAttribute("aria-pressed") !== selected) button.setAttribute("aria-pressed", selected);
+    const moving = String(index === movingInventorySlot);
+    if (button.dataset.moving !== moving) button.dataset.moving = moving;
+  });
+
+  const slot = inventory[selectedSlot];
+  const label = movingInventorySlot !== null ? "Choose a slot" : (ITEM_DEFS[slot?.itemId]?.name ?? "Empty slot");
+  if (inventorySelection.textContent !== label) inventorySelection.textContent = label;
+}
+
 function canBuild() { return isAdminAccount(user, localMode) || !worldLockedBy || worldLockedBy === user?.uid; }
 function respawnPoint() { if (playerCheckpoint) return { x: playerCheckpoint.x, y: playerCheckpoint.y }; const doorIndex = world.foreground.indexOf(6); if (doorIndex >= 0) return { x: (doorIndex % world.width) * TILE_SIZE + 5, y: Math.max(0, Math.floor(doorIndex / world.width) - 2) * TILE_SIZE }; const surface = world.surface[18] || 39; return { x: 18 * TILE_SIZE, y: (surface - 3) * TILE_SIZE }; }
 async function leaveToWorldGate() { await savePlayerState(); if (presenceRef) await remove(presenceRef).catch(() => {}); if (gamePresenceRef) await remove(gamePresenceRef).catch(() => {}); window.location.assign("hub.html"); }
@@ -259,9 +394,10 @@ function miningTarget() {
 function dropsFor(definition) { return (definition.harvest?.drops ?? definition.drops ?? []).map((drop) => { if (drop.chance && Math.random() >= drop.chance) return null; let amount; if (drop.weighted) { const total = drop.weighted.reduce((sum, option) => sum + option.weight, 0); let roll = Math.random() * total; amount = drop.weighted[drop.weighted.length - 1].count; for (const option of drop.weighted) { roll -= option.weight; if (roll < 0) { amount = option.count; break; } } } else amount = drop.min ? Math.floor(Math.random() * (drop.max - drop.min + 1)) + drop.min : drop.count ?? 1; return { item: drop.item, amount }; }).filter(Boolean); }
 function collectDrops(drops) { const collected = []; let inventoryFull = false; drops.forEach((drop) => { if (addItem(inventory, drop.item, drop.amount)) collected.push(drop); else inventoryFull = true; }); return { collected, inventoryFull }; }
 function formatDrops(drops) { return drops.map((drop) => `${drop.amount}x ${ITEM_DEFS[drop.item].name}`).join(", "); }
-async function mutateWorld(mutator) { if (pendingWorldChange) return false; pendingWorldChange = true; try { if (typeof localMode !== "undefined" && localMode) { if (mutator(world) === false) return false; world.settleFlowers(); localStorage.setItem(`buildtopiaWorld:${worldKey}`, JSON.stringify(world.serialize())); return true; } const result = await runTransaction(worldStateRef, (current) => { if (current) { const saved = World.fromSave(current); if (!saved) return; if (mutator(saved) === false) return; saved.settleFlowers(); return saved.serialize(); } const next = generateWorld(typeof worldKey === "undefined" ? "" : worldKey); if (mutator(next) === false) return; next.settleFlowers(); return next.serialize(); }); const updatedWorld = World.fromSave(result.snapshot.val()); if (updatedWorld) world = updatedWorld; return result.committed; } catch { notify("World update failed. Check your connection."); return false; } finally { pendingWorldChange = false; } }
+async function mutateWorld(mutator) { if (pendingWorldChange) return false; pendingWorldChange = true; try { if (typeof localMode !== "undefined" && localMode) { if (mutator(world) === false) return false; world.settleFlowers(); localStorage.setItem(`buildtopiaWorld:${worldKey}`, JSON.stringify(world.serialize())); return true; } const result = await runTransaction(worldStateRef, (current) => { const saved = World.fromSave(current); if (!saved || mutator(saved) === false) return; saved.settleFlowers(); return saved.serialize(); }); const updatedWorld = World.fromSave(result.snapshot.val()); if (updatedWorld) world = updatedWorld; return result.committed; } catch { notify("World update failed. Check your connection."); return false; } finally { pendingWorldChange = false; } }
 async function savePlayerState() {
   if (!player || !inventory || inventoryBusy || ghostCaptureBusy) return;
+  renderInventory();
   const playerSave = { player: { x: player.x, y: player.y }, checkpoint: playerCheckpoint, worldName: requestedName, updatedAt: Date.now() };
   const inventorySave = { ...inventoryMeta, slots: inventory.map(slot => slot ? { ...slot } : null), size: inventorySize, selectedSlot, updatedAt: Date.now() };
   if (localMode) { localStorage.setItem("buildtopiaLocalInventory", JSON.stringify(inventorySave)); localStorage.setItem(`buildtopiaPlayer:${worldKey}`, JSON.stringify(playerSave)); return; }
@@ -291,7 +427,7 @@ async function completeBreak(target) {
   }
   const { collected, inventoryFull } = collectDrops(dropsFor(definition));
   const action = definition.harvest ? "Harvested" : "Mined";
-  notify(collected.length ? `${action} ${definition.name}: ${formatDrops(collected)}${inventoryFull ? " (inventory full)" : ""}` : `${action} ${definition.name}${inventoryFull ? ", but your inventory is full." : ". No crop dropped this time."}`);
+  notify(collected.length ? `${action} ${definition.name}: ${formatDrops(collected)}${inventoryFull ? " (inventory full)" : ""}` : `${action} ${definition.name}${inventoryFull ? ", but your inventory is full." : ". Nothing dropped this time."}`);
   await savePlayerState();
 }
 function updateBreaking(now, target) { if (!input.pointerDown || !target.inBounds || !target.reachable || !target.tileId || shopOpen || pendingWorldChange || inventoryBusy || adminTools?.isOpen()) { stopBreaking(); return; } if (!canBuild()) { stopBreaking(); return; } const definition = TILE_DEFS[target.tileId]; if (!definition || world.isProtected(target.x, target.y) || (definition.unbreakable && !isAdminAccount(user, localMode))) { stopBreaking(); return; } if (!breaking.active || breaking.x !== target.x || breaking.y !== target.y) Object.assign(breaking, { active: true, x: target.x, y: target.y, startedAt: now, progress: 0 }); breaking.progress = (now - breaking.startedAt) / ((definition.breakTime ?? 500) * (countItem(inventory, "pickaxe") > 0 ? .45 : 1)); if (breaking.progress >= 1) { completeBreak(target); stopBreaking(); } }
@@ -365,7 +501,10 @@ function checkSpecialTiles() {
 }
 function openDoorSettings(target) { doorSettingsTarget = { x: target.x, y: target.y }; const saved = world.blockSettings?.[`${target.x},${target.y}`]; doorDestination.value = saved?.destination || ""; doorSettings.hidden = false; stopBreaking(); doorDestination.focus(); }
 function closeDoorSettings() { doorSettings.hidden = true; doorSettingsTarget = null; }
-function offerLabel(offer) { return offer?.itemId && ITEM_DEFS[offer.itemId] ? `${offer.amount}× ${ITEM_DEFS[offer.itemId].name}` : "Nothing"; }
+function offerLabel(offer) {
+  const item = ITEM_DEFS[canonicalItemId(offer?.itemId)];
+  return item ? `${offer.amount}× ${item.name}` : "Nothing";
+}
 function fillTradeItems() {
   const previous = tradeItem.value;
   tradeItem.textContent = "";
@@ -388,6 +527,8 @@ async function requestTrade(uid, remote) {
 }
 function renderTrade() {
   if (!activeTrade) { tradePanel.hidden = true; return; }
+  setRecipesOpen(false);
+  setInventoryOpen(false);
   tradePanel.hidden = false;
   const incoming = activeTrade.status === "requested" && activeTrade.toUid === user.uid;
   const waiting = activeTrade.status === "requested" && activeTrade.fromUid === user.uid;
@@ -493,9 +634,27 @@ function buy(offer) { if (!offer) return; if (countItem(inventory, "gems") < off
     savePlayerState();
     return;
   } if (offer.item === "inventory_slots") { if (inventorySize >= MAX_INVENTORY_SIZE) { notify("Your inventory is fully upgraded."); return; } removeItem(inventory, "gems", offer.cost); const before = inventory.length; inventorySize = Math.min(MAX_INVENTORY_SIZE, inventorySize + offer.amount); while (inventory.length < inventorySize) inventory.push(null); notify(`Bought ${inventorySize - before} more inventory slots!`); savePlayerState(); return; } if (offer.item === "pickaxe" && countItem(inventory, "pickaxe") > 0) { notify("You already own a Pickaxe."); return; } removeItem(inventory, "gems", offer.cost); if (!addItem(inventory, offer.item, offer.amount)) { addItem(inventory, "gems", offer.cost); notify("Your inventory is full."); return; } notify(`Bought ${offer.amount}× ${ITEM_DEFS[offer.item].name}.`); savePlayerState(); }
-function moveInventorySlot(from, to) { if (from === to) return; const source = inventory[from], target = inventory[to]; if (!source) return; if (!target) { inventory[to] = source; inventory[from] = null; } else if (target.itemId === source.itemId) { const total = target.count > 999 || source.count > 999 ? source.count + target.count : Math.min(999, source.count + target.count); const moved = total - target.count; target.count = total; source.count -= moved; if (source.count <= 0) inventory[from] = null; } else { inventory[to] = source; inventory[from] = target; } savePlayerState(); }
+function moveInventorySlot(from, to) {
+  if (from === to || inventoryBusy || ghostCaptureBusy) return;
+  const source = inventory[from];
+  const target = inventory[to];
+  if (!source || to < 0 || to >= inventory.length) return;
+  if (target?.itemId === source.itemId) {
+    const total = target.count > 999 || source.count > 999
+      ? source.count + target.count
+      : Math.min(999, source.count + target.count);
+    source.count -= total - target.count;
+    target.count = total;
+    if (source.count === 0) inventory[from] = null;
+  } else {
+    inventory[to] = source;
+    inventory[from] = target;
+  }
+  selectedSlot = to;
+  savePlayerState();
+}
 function drawWorld() { drawSky(context, assets, camera, canvas.width, canvas.height, world.worldType); const viewWidth = canvas.width / zoom, viewHeight = canvas.height / zoom; const startX = Math.max(0, Math.floor(camera.x / TILE_SIZE) - 1), endX = Math.min(WORLD_WIDTH, Math.ceil((camera.x + viewWidth) / TILE_SIZE) + 1), startY = Math.max(0, Math.floor(camera.y / TILE_SIZE) - 1), endY = Math.min(WORLD_HEIGHT, Math.ceil((camera.y + viewHeight) / TILE_SIZE) + 1); context.save(); context.scale(zoom, zoom); for (let y = startY; y < endY; y += 1) for (let x = startX; x < endX; x += 1) {
-    if (world.getBackground(x, y)) drawTile(context, assets, world.getBackground(x, y), x * TILE_SIZE - camera.x, y * TILE_SIZE - camera.y, TILE_SIZE, true);
+    if (world.getBackground(x, y)) drawTile(context, assets, world.getBackground(x, y), x * TILE_SIZE - camera.x, y * TILE_SIZE - camera.y, TILE_SIZE, true, -1, world, x, y);
     else if (world.worldType === "ice" && y >= world.surface[x] && !world.isSolid(x, y)) {
       context.fillStyle = "#102a43";
       context.fillRect(x * TILE_SIZE - camera.x, y * TILE_SIZE - camera.y, TILE_SIZE, TILE_SIZE);
@@ -503,13 +662,13 @@ function drawWorld() { drawSky(context, assets, camera, canvas.width, canvas.hei
   }
   for (let y = startY; y < endY; y += 1) for (let x = startX; x < endX; x += 1) {
     if (world.get(x, y) === 71 && world.blockSettings[`${x},${y}`]?.icicleFallAt) continue;
-    drawTile(context, assets, world.get(x, y), x * TILE_SIZE - camera.x, y * TILE_SIZE - camera.y, TILE_SIZE, false, bouncePadAge(x, y));
+    drawTile(context, assets, world.get(x, y), x * TILE_SIZE - camera.x, y * TILE_SIZE - camera.y, TILE_SIZE, false, bouncePadAge(x, y), world, x, y);
   }
-  drawWinterActivities(context, assets, winterActivities, camera); drawWildGhosts(context, world, camera); if (petFollower) drawGhost(context, petFollower, camera, true); drawNpcs(context, adminTools?.getNpcs() ?? {}, camera); Object.entries(remotePlayers).forEach(([uid, remote]) => { if (uid !== user.uid && isFresh(remote)) { if (remote.ghostPet && Number.isFinite(remote.ghostPet.x) && Number.isFinite(remote.ghostPet.y)) drawGhost(context, remote.ghostPet, camera, true); drawPlayer(context, { x: remote.x, y: remote.y, width: 22, height: TILE_SIZE, facing: remote.facing || 1, outfitId: remote.outfitId }, camera, remote.username, true); } }); drawPlayer(context, player, camera, username); drawWorldLighting(context, world, camera, viewWidth, viewHeight); drawAutumnAtmosphere(context, world, camera, viewWidth, viewHeight); const target = miningTarget(); drawCrosshair(context, target, camera, target.reachable); context.restore(); if (world.worldType === "ice") drawWinterSnow(context, camera, canvas.width, canvas.height); hotbarLayout = drawHotbar(context, assets, inventory, selectedSlot, canvas.width, canvas.height); drawHud(context, assets, { inventory, selectedSlot, toast, target, breaking, worldName: requestedName, online: onlineCount(), lavaHits: lava.hits }, canvas.width); invLayout = inventoryOpen ? drawInventoryPanel(context, assets, inventory, selectedSlot, canvas.width, canvas.height, drag.from >= 0 ? { from: drag.from, pointer: input.pointer } : null) : null; shopLayout = shopOpen ? drawShop(context, assets, inventory, canvas.width, canvas.height, shopSection, isAdminAccount(user, localMode), inventoryMeta, shopPage) : null; }
+  drawWinterActivities(context, assets, winterActivities, camera); drawWildGhosts(context, world, camera); if (petFollower) drawGhost(context, petFollower, camera, true); drawNpcs(context, adminTools?.getNpcs() ?? {}, camera); Object.entries(remotePlayers).forEach(([uid, remote]) => { if (uid !== user.uid && isFresh(remote)) { if (remote.ghostPet && Number.isFinite(remote.ghostPet.x) && Number.isFinite(remote.ghostPet.y)) drawGhost(context, remote.ghostPet, camera, true); drawPlayer(context, { x: remote.x, y: remote.y, width: 22, height: TILE_SIZE, facing: remote.facing || 1, outfitId: remote.outfitId }, camera, remote.username, true); } }); drawPlayer(context, player, camera, username); drawWorldLighting(context, world, camera, viewWidth, viewHeight); drawAutumnAtmosphere(context, world, camera, viewWidth, viewHeight); const target = miningTarget(); drawCrosshair(context, target, camera, target.reachable); context.restore(); if (world.worldType === "ice") drawWinterSnow(context, camera, canvas.width, canvas.height); drawHud(context, assets, { inventory, toast, target, breaking, worldName: requestedName, online: onlineCount(), lavaHits: lava.hits }, canvas.width); shopLayout = shopOpen ? drawShop(context, assets, inventory, canvas.width, canvas.height, shopSection, isAdminAccount(user, localMode), inventoryMeta, shopPage) : null; }
 function frame(now) {
   if (!running) return;
   const delta = Math.min(.033, (now - lastFrame) / 1000 || 0); lastFrame = now;
-  const modalOpen = !doorSettings.hidden || !tradePanel.hidden || recipesOpen || adminTools?.isOpen() || inventoryBusy || ghostCaptureBusy;
+  const modalOpen = inventoryOpen || !doorSettings.hidden || !tradePanel.hidden || recipesOpen || adminTools?.isOpen() || inventoryBusy || ghostCaptureBusy;
   if (!shopOpen && !modalOpen) {
     updatePlayer(player, world, input, delta, animateBouncePad);
     if (!checkSpikes()) { checkLava(now); unstickPlayer(); checkSpecialTiles(); updateWinterActivities(delta); }
@@ -517,7 +676,7 @@ function frame(now) {
   const activePet = inventoryMeta.ghostPets?.[inventoryMeta.equippedGhost];
   petFollower = followGhost(activePet, player, petFollower, delta);
   input.jumpPressed = false; updateCamera(delta);
-  if (!modalOpen && !inventoryOpen) updateBreaking(now, miningTarget()); else stopBreaking();
+  if (!modalOpen) updateBreaking(now, miningTarget()); else stopBreaking();
   toast.timeLeft = Math.max(0, toast.timeLeft - delta);
   if (!localMode && now - lastPresenceUpdate >= 100) { lastPresenceUpdate = now - ((now - lastPresenceUpdate) % 100); updatePresence(); }
   if (now - lastPlayerSave > 250) { lastPlayerSave = now; savePlayerState(); }
@@ -531,7 +690,40 @@ function frame(now) {
   }
   drawWorld(); requestAnimationFrame(frame);
 }
-async function enterWorld() { if (!worldKey || !/^[a-z0-9_-]{3,28}$/.test(worldKey)) { fail("This world name is invalid. Return to the World Gate and enter a valid name."); return; } const profile = (await get(ref(database, `users/${user.uid}/profile`))).val(); username = profile?.username ?? user.displayName ?? user.email?.split("@")[0] ?? "Explorer"; worldStateRef = ref(database, `worlds/${worldKey}/state`); playerStateRef = ref(database, `users/${user.uid}/worlds/${worldKey}`); inventoryRef = ref(database, `users/${user.uid}/inventory`); presenceRef = ref(database, `worlds/${worldKey}/presence/${user.uid}`); gamePresenceRef = ref(database, `gamePresence/${user.uid}`); metaRef = ref(database, `worlds/${worldKey}/meta`); await runTransaction(metaRef, (current) => current ?? { name: requestedName, key: worldKey, ownerId: user.uid, createdAt: Date.now() }); worldLockedBy = ((await get(metaRef)).val() ?? {}).lockedBy ?? null; await runTransaction(worldStateRef, (current) => current ?? generateWorld(worldKey).serialize()); const savedPlayer = (await get(playerStateRef)).val(); world = World.fromSave((await get(worldStateRef)).val()) ?? generateWorld(worldKey); playerCheckpoint = savedPlayer?.checkpoint ?? null; let savedInventory = (await get(inventoryRef)).val(); let sourceSelected = savedInventory?.selectedSlot;
+async function enterWorld() {
+  if (!worldKey || !/^[a-z0-9_-]{3,28}$/.test(worldKey)) {
+    fail("This world name is invalid. Return to the World Gate and enter a valid name.");
+    return;
+  }
+  const profile = (await get(ref(database, `users/${user.uid}/profile`))).val();
+  username = profile?.username ?? user.displayName ?? user.email?.split("@")[0] ?? "Explorer";
+  worldStateRef = ref(database, `worlds/${worldKey}/state`);
+  playerStateRef = ref(database, `users/${user.uid}/worlds/${worldKey}`);
+  inventoryRef = ref(database, `users/${user.uid}/inventory`);
+  presenceRef = ref(database, `worlds/${worldKey}/presence/${user.uid}`);
+  gamePresenceRef = ref(database, `gamePresence/${user.uid}`);
+  metaRef = ref(database, `worlds/${worldKey}/meta`);
+  const savedState = await get(worldStateRef);
+  let initialState;
+  if (!savedState.exists()) {
+    const worldType = await chooseWorldType();
+    if (!worldType) return;
+    initialState = generateWorld(worldType).serialize();
+  }
+
+  const metadata = await runTransaction(metaRef, (current) => current ?? {
+    name: requestedName, key: worldKey, ownerId: user.uid, createdAt: Date.now()
+  });
+  worldLockedBy = metadata.snapshot.val()?.lockedBy ?? null;
+  // A simultaneous creator may have already saved terrain while this player was choosing.
+  const state = initialState
+    ? (await runTransaction(worldStateRef, (current) => current ?? initialState)).snapshot
+    : savedState;
+  world = World.fromSave(state.val());
+  if (!world) throw new Error("The saved world could not be loaded.");
+
+  const savedPlayer = (await get(playerStateRef)).val();
+  playerCheckpoint = savedPlayer?.checkpoint ?? null; let savedInventory = (await get(inventoryRef)).val(); let sourceSelected = savedInventory?.selectedSlot;
   if (!savedInventory) {
     // One-time migration: the account inventory does not exist yet, so merge every
     // old per-world inventory into one, then delete the stale per-world copies.
@@ -548,14 +740,22 @@ async function enterWorld() { if (!worldKey || !/^[a-z0-9_-]{3,28}$/.test(worldK
     Object.keys(oldWorlds).forEach((key) => { cleanup[`${key}/inventory`] = null; cleanup[`${key}/inventorySize`] = null; cleanup[`${key}/selectedSlot`] = null; });
     if (Object.keys(cleanup).length) await update(ref(database, `users/${user.uid}/worlds`), cleanup).catch(() => {});
   }
-  inventoryMeta = inventoryMetadata(savedInventory ?? {}); inventorySize = Math.max(INVENTORY_SIZE, isAdminAccount(user, localMode) ? Math.max(Math.floor(savedInventory?.size) || INVENTORY_SIZE, savedInventory?.slots?.length ?? 0) : Math.min(MAX_INVENTORY_SIZE, Math.floor(savedInventory?.size) || INVENTORY_SIZE)); inventory = createInventory(savedInventory?.slots ?? null, inventorySize); let grantedDoor = false; if (!world.foreground.includes(6) && !inventory.some((slot) => slot?.itemId === "white_door")) { addItem(inventory, "white_door", 1); grantedDoor = true; } if (!inventory.some((slot) => slot?.itemId === "wrench")) addItem(inventory, "wrench", 1); const spawn = respawnPoint(); player = createPlayer(savedPlayer?.player?.x ?? spawn.x, savedPlayer?.player?.y ?? spawn.y); player.outfitId = inventoryMeta.equippedOutfit; selectedSlot = Math.min(Math.max(0, sourceSelected ?? 0), inventory.length - 1); onValue(worldStateRef, (snapshot) => { const next = World.fromSave(snapshot.val()); if (next) world = next; }); onValue(ref(database, `worlds/${worldKey}/presence`), (snapshot) => { remotePlayers = snapshot.val() ?? {}; }); await onDisconnect(presenceRef).remove(); await onDisconnect(gamePresenceRef).remove(); await updatePresence(); await update(ref(database, `users/${user.uid}`), { lastWorld: worldKey, lastSeenAt: Date.now() }); watchTrades(); await recoverGhostPets().catch(() => {}); assets = await loadAssets(); initializeAdminTools(); resize(); running = true; loadingCard.classList.add("is-hidden"); if (grantedDoor) notify("You received a White Door and Wrench."); else if (worldLockedBy && worldLockedBy !== user.uid) notify("This world is locked — you can look around but not build."); if (/^(ice|snow)/i.test(worldKey) && world.worldType !== "ice") notify("This saved world keeps its original terrain. Use a new ice/snow name for a winter world."); if (/^(autumn|fall)/i.test(worldKey) && world.worldType !== "autumn") notify("This saved world keeps its original terrain. Use a new autumn/fall name for autumn places and ghosts."); lastFrame = performance.now(); requestAnimationFrame(frame); }
+  inventoryMeta = inventoryMetadata(savedInventory ?? {}); inventorySize = Math.max(INVENTORY_SIZE, isAdminAccount(user, localMode) ? Math.max(Math.floor(savedInventory?.size) || INVENTORY_SIZE, savedInventory?.slots?.length ?? 0) : Math.min(MAX_INVENTORY_SIZE, Math.floor(savedInventory?.size) || INVENTORY_SIZE)); inventory = createInventory(savedInventory?.slots ?? null, inventorySize); let grantedDoor = false; if (!world.foreground.includes(6) && !inventory.some((slot) => slot?.itemId === "white_door")) { addItem(inventory, "white_door", 1); grantedDoor = true; } if (!inventory.some((slot) => slot?.itemId === "wrench")) addItem(inventory, "wrench", 1); const spawn = respawnPoint(); player = createPlayer(savedPlayer?.player?.x ?? spawn.x, savedPlayer?.player?.y ?? spawn.y); player.outfitId = inventoryMeta.equippedOutfit; selectedSlot = Math.min(Math.max(0, sourceSelected ?? 0), inventory.length - 1); onValue(worldStateRef, (snapshot) => { const next = World.fromSave(snapshot.val()); if (next) world = next; }); onValue(ref(database, `worlds/${worldKey}/presence`), (snapshot) => { remotePlayers = snapshot.val() ?? {}; }); await onDisconnect(presenceRef).remove(); await onDisconnect(gamePresenceRef).remove(); await updatePresence(); await update(ref(database, `users/${user.uid}`), { lastWorld: worldKey, lastSeenAt: Date.now() }); watchTrades(); await recoverGhostPets().catch(() => {}); assets = await loadAssets(); initializeAdminTools(); resize(); running = true; renderInventory(); inventoryDock.hidden = false; loadingCard.classList.add("is-hidden"); if (grantedDoor) notify("You received a White Door and Wrench."); else if (worldLockedBy && worldLockedBy !== user.uid) notify("This world is locked — you can look around but not build."); lastFrame = performance.now(); requestAnimationFrame(frame); }
 
 async function enterLocalWorld() {
   if (!worldKey || !/^[a-z0-9_-]{3,28}$/.test(worldKey)) { fail("This world name is invalid."); return; }
   user = { uid: "local" };
   username = localStorage.getItem("buildtopiaLocalName") || "Local Explorer";
-  const savedWorld = JSON.parse(localStorage.getItem(`buildtopiaWorld:${worldKey}`) || "null");
-  world = World.fromSave(savedWorld) ?? generateWorld(worldKey);
+  const worldStorageKey = `buildtopiaWorld:${worldKey}`;
+  let savedWorld = JSON.parse(localStorage.getItem(worldStorageKey) || "null");
+  if (!savedWorld) {
+    const worldType = await chooseWorldType();
+    if (!worldType) return;
+    savedWorld = JSON.parse(localStorage.getItem(worldStorageKey) || "null")
+      ?? generateWorld(worldType).serialize();
+  }
+  world = World.fromSave(savedWorld);
+  if (!world) throw new Error("The saved world could not be loaded.");
   const savedPlayer = JSON.parse(localStorage.getItem(`buildtopiaPlayer:${worldKey}`) || "null");
   const savedInventory = JSON.parse(localStorage.getItem("buildtopiaLocalInventory") || "null");
   playerCheckpoint = savedPlayer?.checkpoint ?? null;
@@ -569,19 +769,111 @@ async function enterLocalWorld() {
   const localWorlds = JSON.parse(localStorage.getItem("buildtopiaLocalWorlds") || "{}");
   localWorlds[worldKey] = { worldName: requestedName, updatedAt: Date.now() };
   localStorage.setItem("buildtopiaLocalWorlds", JSON.stringify(localWorlds));
-  localStorage.setItem(`buildtopiaWorld:${worldKey}`, JSON.stringify(world.serialize()));
-  await recoverGhostPets().catch(() => {}); assets = await loadAssets(); initializeAdminTools(); resize(); running = true; loadingCard.classList.add("is-hidden"); notify("Local mode: progress is saved on this device."); if (/^(ice|snow)/i.test(worldKey) && world.worldType !== "ice") notify("This saved world keeps its original terrain. Use a new ice/snow name for a winter world."); if (/^(autumn|fall)/i.test(worldKey) && world.worldType !== "autumn") notify("This saved world keeps its original terrain. Use a new autumn/fall name for autumn places and ghosts."); lastFrame = performance.now(); requestAnimationFrame(frame);
+  localStorage.setItem(worldStorageKey, JSON.stringify(world.serialize()));
+  await recoverGhostPets().catch(() => {}); assets = await loadAssets(); initializeAdminTools(); resize(); running = true; renderInventory(); inventoryDock.hidden = false; loadingCard.classList.add("is-hidden"); notify("Local mode: progress is saved on this device."); lastFrame = performance.now(); requestAnimationFrame(frame);
 }
 
 window.addEventListener("resize", resize); window.addEventListener("beforeunload", () => { savePlayerState(); });
-window.addEventListener("keydown", (event) => { if (event.target.closest?.("input, textarea, select") || adminTools?.isOpen()) { if (event.key === "Escape") adminTools?.close(); return; } if (["ArrowLeft", "ArrowRight", "ArrowUp", " "].includes(event.key)) event.preventDefault(); if (event.key === "a" || event.key === "ArrowLeft") input.left = true; if (event.key === "d" || event.key === "ArrowRight") input.right = true; if (["w", "W", "ArrowUp", " "].includes(event.key)) { if (!event.repeat) input.jumpPressed = true; input.jumpHeld = true; } if (/^[1-5]$/.test(event.key)) selectedSlot = Number(event.key) - 1; if ((event.key === "e" || event.key === "E") && !event.repeat) { if (inventory[selectedSlot]?.itemId === "snowball") throwSelectedSnowball(false); else if (inventory[selectedSlot]?.itemId === "ghost_buster") captureGhost(false); else placeSelected(); } if ((event.key === "i" || event.key === "I") && !event.repeat) setInventoryOpen(!inventoryOpen); if (event.key === "+" || event.key === "=") setZoom(zoom * 1.15); if (event.key === "-" || event.key === "_") setZoom(zoom / 1.15); if (event.key === "Escape") { if (shopOpen && shopSection) { shopSection = null; shopLayout = null; } else setShopOpen(false); setInventoryOpen(false); setRecipesOpen(false); closeDoorSettings(); adminTools?.cancelPlacement(); } });
+window.addEventListener("keydown", (event) => { if (!running || recipesOpen) return; if (inventoryOpen) {
+  if ((event.key === "Escape" || event.key.toLowerCase() === "i") && !event.repeat) {
+    event.preventDefault();
+    setInventoryOpen(false);
+  } else if (/^[1-5]$/.test(event.key) && movingInventorySlot === null) {
+    selectedSlot = Number(event.key) - 1;
+    savePlayerState();
+  }
+  return;
+} if (inventoryDock.contains(event.target) && (event.key === " " || event.key === "Enter")) return; if (event.target.closest?.("input, textarea, select") || adminTools?.isOpen()) { if (event.key === "Escape") adminTools?.close(); return; } if (["ArrowLeft", "ArrowRight", "ArrowUp", " "].includes(event.key)) event.preventDefault(); if (event.key === "a" || event.key === "ArrowLeft") input.left = true; if (event.key === "d" || event.key === "ArrowRight") input.right = true; if (["w", "W", "ArrowUp", " "].includes(event.key)) { if (!event.repeat) input.jumpPressed = true; input.jumpHeld = true; } if (/^[1-5]$/.test(event.key)) selectedSlot = Number(event.key) - 1; if ((event.key === "e" || event.key === "E") && !event.repeat) { if (inventory[selectedSlot]?.itemId === "snowball") throwSelectedSnowball(false); else if (inventory[selectedSlot]?.itemId === "ghost_buster") captureGhost(false); else placeSelected(); } if ((event.key === "i" || event.key === "I") && !event.repeat) setInventoryOpen(!inventoryOpen); if (event.key === "+" || event.key === "=") setZoom(zoom * 1.15); if (event.key === "-" || event.key === "_") setZoom(zoom / 1.15); if (event.key === "Escape") { if (shopOpen && shopSection) { shopSection = null; shopLayout = null; } else setShopOpen(false); setInventoryOpen(false); setRecipesOpen(false); closeDoorSettings(); adminTools?.cancelPlacement(); } });
 window.addEventListener("keyup", (event) => { if (["w", "W", "ArrowUp", " "].includes(event.key)) input.jumpHeld = false; if (event.key === "a" || event.key === "ArrowLeft") input.left = false; if (event.key === "d" || event.key === "ArrowRight") input.right = false; });
-window.addEventListener("pointerup", (event) => { if (drag.from < 0) return; pointerPosition(event); const hit = inventoryOpen && invLayout ? invLayout.slots.find((slot) => input.pointer.x >= slot.x && input.pointer.x <= slot.x + slot.size && input.pointer.y >= slot.y && input.pointer.y <= slot.y + slot.size) : null; if (hit && hit.index !== drag.from) moveInventorySlot(drag.from, hit.index); drag.from = -1; });
-canvas.addEventListener("pointermove", pointerPosition); canvas.addEventListener("pointerdown", (event) => { event.preventDefault(); pointerPosition(event); canvas.focus(); if (!running || recipesOpen || !doorSettings.hidden || !tradePanel.hidden || adminTools?.isOpen() || inventoryBusy) return; if (shopOpen) { const action = shopActionAt(input.pointer, shopLayout); if (action?.kind === "pet") chooseGhostPet(action.petId); else if (action?.kind === "clothing") chooseClothing(action.outfitId); else if (action?.kind === "page") { shopPage = action.page; shopLayout = null; } else if (action?.kind === "buy") buy(action.offer); else if (action?.kind === "section") { if (action.sectionId === "admin") adminTools?.openMarket(); else { shopSection = action.sectionId; shopPage = 0; shopLayout = null; } } else if (action?.kind === "back") { shopSection = null; shopLayout = null; } else if (action?.kind === "close") setShopOpen(false); return; } if (adminTools?.handlePlacement(tileTarget())) return;
-  if (!shopOpen && !inventoryOpen) { const hitNpc = npcAtPoint(adminTools?.getNpcs() ?? {}, { x: input.pointer.x / zoom + camera.x, y: input.pointer.y / zoom + camera.y }); if (hitNpc) { adminTools.interact(hitNpc[0], inventory[selectedSlot]?.itemId === "wrench"); return; } }
-  if (inventoryOpen) { if (invLayout) { const hit = invLayout.slots.find((slot) => input.pointer.x >= slot.x && input.pointer.x <= slot.x + slot.size && input.pointer.y >= slot.y && input.pointer.y <= slot.y + slot.size); if (hit) { drag.from = hit.index; selectedSlot = hit.index; } else if (input.pointer.x < invLayout.x || input.pointer.x > invLayout.x + invLayout.width || input.pointer.y < invLayout.y || input.pointer.y > invLayout.y + invLayout.height) setInventoryOpen(false); } return; } const hotbarHit = hotbarLayout?.slots.find((slot) => input.pointer.x >= slot.x && input.pointer.x <= slot.x + slot.size && input.pointer.y >= slot.y && input.pointer.y <= slot.y + slot.size); if (hotbarHit) { selectedSlot = hotbarHit.index; notify(inventory[selectedSlot] ? `Selected ${ITEM_DEFS[inventory[selectedSlot].itemId].name}.` : "Selected empty slot."); savePlayerState(); return; } if (inventory[selectedSlot]?.itemId === "ghost_buster") { captureGhost(); return; } if (inventory[selectedSlot]?.itemId === "snowball") { throwSelectedSnowball(); return; } if (inventory[selectedSlot]?.itemId === "igloo_kit") { placeSelected(); return; } if (inventory[selectedSlot]?.itemId === "wrench") { useWrenchAtPointer(); return; } if (event.button === 0 || event.pointerType === "touch") { const target = tileTarget(); if (target.tileId === 6 && target.reachable) { leaveToWorldGate(); return; } if (event.pointerType === "touch") { const selectedItem = ITEM_DEFS[inventory[selectedSlot]?.itemId]; const canSplice = selectedItem?.placesTile && spliceResult(target.tileId, selectedItem.placesTile); if ((!target.tileId || canSplice) && (!world.getBackground(target.x, target.y) || selectedItem?.placesTile) || canSplice || selectedItem?.backgroundOnly) { placeSelected(); return; } input.touchMineTarget = { x: target.x, y: target.y }; } input.pointerDown = true; canvas.setPointerCapture?.(event.pointerId); } }); canvas.addEventListener("pointerup", () => { input.pointerDown = false; input.touchMineTarget = null; stopBreaking(); }); canvas.addEventListener("pointercancel", () => { input.pointerDown = false; input.touchMineTarget = null; stopBreaking(); }); canvas.addEventListener("contextmenu", (event) => { event.preventDefault(); if (inventory[selectedSlot]?.itemId === "wrench") useWrenchAtPointer(); else if (!adminTools?.isOpen() && !adminTools?.handlePlacement(tileTarget())) placeSelected(); });
+canvas.addEventListener("pointermove", pointerPosition); canvas.addEventListener("pointerdown", (event) => { event.preventDefault(); pointerPosition(event); canvas.focus(); if (inventoryOpen) { setInventoryOpen(false); return; } if (!running || recipesOpen || !doorSettings.hidden || !tradePanel.hidden || adminTools?.isOpen() || inventoryBusy) return; if (shopOpen) { const action = shopActionAt(input.pointer, shopLayout); if (action?.kind === "pet") chooseGhostPet(action.petId); else if (action?.kind === "clothing") chooseClothing(action.outfitId); else if (action?.kind === "page") { shopPage = action.page; shopLayout = null; } else if (action?.kind === "buy") buy(action.offer); else if (action?.kind === "section") { if (action.sectionId === "admin") adminTools?.openMarket(); else { shopSection = action.sectionId; shopPage = 0; shopLayout = null; } } else if (action?.kind === "back") { shopSection = null; shopLayout = null; } else if (action?.kind === "close") setShopOpen(false); return; } if (adminTools?.handlePlacement(tileTarget())) return;
+  if (!shopOpen) { const hitNpc = npcAtPoint(adminTools?.getNpcs() ?? {}, { x: input.pointer.x / zoom + camera.x, y: input.pointer.y / zoom + camera.y }); if (hitNpc) { adminTools.interact(hitNpc[0], inventory[selectedSlot]?.itemId === "wrench"); return; } }
+  if (inventory[selectedSlot]?.itemId === "ghost_buster") { captureGhost(); return; } if (inventory[selectedSlot]?.itemId === "snowball") { throwSelectedSnowball(); return; } if (inventory[selectedSlot]?.itemId === "igloo_kit") { placeSelected(); return; } if (inventory[selectedSlot]?.itemId === "wrench") { useWrenchAtPointer(); return; } if (event.button === 0 || event.pointerType === "touch") { const target = tileTarget(); if (target.tileId === 6 && target.reachable) { leaveToWorldGate(); return; } if (event.pointerType === "touch") { const selectedItem = ITEM_DEFS[inventory[selectedSlot]?.itemId]; const canSplice = selectedItem?.placesTile && spliceResult(target.tileId, selectedItem.placesTile); if ((!target.tileId || canSplice) && (!world.getBackground(target.x, target.y) || selectedItem?.placesTile) || canSplice || selectedItem?.backgroundOnly) { placeSelected(); return; } input.touchMineTarget = { x: target.x, y: target.y }; } input.pointerDown = true; canvas.setPointerCapture?.(event.pointerId); } }); canvas.addEventListener("pointerup", () => { input.pointerDown = false; input.touchMineTarget = null; stopBreaking(); }); canvas.addEventListener("pointercancel", () => { input.pointerDown = false; input.touchMineTarget = null; stopBreaking(); }); canvas.addEventListener("contextmenu", (event) => { event.preventDefault(); if (!running || inventoryOpen) return; if (inventory[selectedSlot]?.itemId === "wrench") useWrenchAtPointer(); else if (!adminTools?.isOpen() && !adminTools?.handlePlacement(tileTarget())) placeSelected(); });
 canvas.addEventListener("wheel", (event) => { event.preventDefault(); setZoom(zoom * (event.deltaY < 0 ? 1.12 : 1 / 1.12)); }, { passive: false });
-shopButton.addEventListener("click", () => setShopOpen(!shopOpen)); bagButton.addEventListener("click", () => setInventoryOpen(!inventoryOpen)); recipesButton.addEventListener("click", () => setRecipesOpen(!recipesOpen)); recipesClose.addEventListener("click", () => setRecipesOpen(false)); leaveButton.addEventListener("click", leaveToWorldGate);
+function cancelInventoryPress() {
+  if (inventoryPress) clearTimeout(inventoryPress.timer);
+  inventoryPress = null;
+}
+
+function chooseInventoryMove(button) {
+  const index = Number(button.dataset.slot);
+  if (inventoryBusy || ghostCaptureBusy || !inventory[index]) return false;
+  movingInventorySlot = index;
+  renderInventory();
+  return true;
+}
+
+inventoryToggle.addEventListener("click", () => setInventoryOpen(!inventoryOpen));
+inventoryDock.addEventListener("pointerdown", (event) => {
+  heldInventoryButton = null;
+  const button = event.target.closest(".inventory-slot[data-slot]");
+  if (!inventoryOpen || event.pointerType === "mouse" || !event.isPrimary || !button || movingInventorySlot !== null) return;
+  cancelInventoryPress();
+  inventoryPress = {
+    x: event.clientX,
+    y: event.clientY,
+    timer: setTimeout(() => {
+      if (inventoryOpen && chooseInventoryMove(button)) heldInventoryButton = button;
+    }, 450)
+  };
+});
+inventoryDock.addEventListener("pointermove", (event) => {
+  if (inventoryPress && Math.hypot(event.clientX - inventoryPress.x, event.clientY - inventoryPress.y) > 10) {
+    cancelInventoryPress();
+  }
+});
+inventoryDock.addEventListener("pointerup", cancelInventoryPress);
+inventoryDock.addEventListener("pointercancel", cancelInventoryPress);
+inventoryDock.addEventListener("contextmenu", (event) => event.preventDefault());
+inventoryDock.addEventListener("keydown", (event) => {
+  const button = event.target.closest(".inventory-slot[data-slot]");
+  if (inventoryOpen && event.key === "Enter" && event.shiftKey && button) {
+    event.preventDefault();
+    chooseInventoryMove(button);
+  }
+});
+inventoryDock.addEventListener("click", (event) => {
+  const button = event.target.closest(".inventory-slot[data-slot]");
+  if (!button || inventoryBusy || ghostCaptureBusy || recipesOpen || !doorSettings.hidden || !tradePanel.hidden || adminTools?.isOpen()) return;
+  if (heldInventoryButton === button) {
+    heldInventoryButton = null;
+    return;
+  }
+  const index = Number(button.dataset.slot);
+  if (movingInventorySlot !== null) {
+    const from = movingInventorySlot;
+    movingInventorySlot = null;
+    moveInventorySlot(from, index);
+    renderInventory();
+    return;
+  }
+  selectedSlot = index;
+  savePlayerState();
+});
+inventoryDock.addEventListener("dragstart", (event) => {
+  const button = event.target.closest(".inventory-slot[data-slot]");
+  if (!button || !inventory[Number(button.dataset.slot)] || heldInventoryButton || inventoryBusy || ghostCaptureBusy) { event.preventDefault(); return; }
+  draggedInventorySlot = Number(button.dataset.slot);
+  event.dataTransfer.setData("text/plain", button.getAttribute("aria-label"));
+  event.dataTransfer.effectAllowed = "move";
+});
+inventoryDock.addEventListener("dragover", (event) => {
+  if (draggedInventorySlot !== null && event.target.closest(".inventory-slot[data-slot]")) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+  }
+});
+inventoryDock.addEventListener("drop", (event) => {
+  const button = event.target.closest(".inventory-slot[data-slot]");
+  if (draggedInventorySlot === null || !button) return;
+  event.preventDefault();
+  movingInventorySlot = null;
+  moveInventorySlot(draggedInventorySlot, Number(button.dataset.slot));
+  draggedInventorySlot = null;
+  renderInventory();
+});
+inventoryDock.addEventListener("dragend", () => { draggedInventorySlot = null; });
+
+shopButton.addEventListener("click", () => setShopOpen(!shopOpen)); leaveButton.addEventListener("click", leaveToWorldGate);
 doorSettingsClose.addEventListener("click", closeDoorSettings);
 doorSettingsForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -629,26 +921,44 @@ document.querySelectorAll("[data-control]").forEach((button) => {
   button.addEventListener("lostpointercapture", up);
 });
 
-Object.entries(SEED_RECIPES).forEach(([pair, result]) => {
+recipeBookItem.addEventListener("click", () => setRecipesOpen(true));
+recipesClose.addEventListener("click", () => setRecipesOpen(false));
+recipeBook.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  setRecipesOpen(false);
+});
+
+const recipeSections = {
+  brick_seed: clayRecipes,
+  red_block_seed: clayRecipes,
+  blue_block_seed: clayRecipes,
+  green_block_seed: clayRecipes,
+  yellow_block_seed: clayRecipes,
+  glass_block_seed: buildingRecipes,
+  ladder_seed: buildingRecipes,
+  stone_wall_seed: buildingRecipes,
+  stone_background_seed: buildingRecipes,
+};
+for (const [pair, result] of Object.entries(SEED_RECIPES)) {
   const [first, second] = pair.split("+").map(Number);
-  const row = document.createElement("div");
-  row.className = "recipe-row";
+  const row = document.createElement("li");
+  row.className = "book-recipe";
   const ingredients = document.createElement("span");
   ingredients.textContent = `${TILE_DEFS[first].name} + ${TILE_DEFS[second].name}`;
-  const arrow = document.createElement("span");
-  arrow.className = "recipe-arrow";
-  arrow.textContent = "→";
   const output = document.createElement("strong");
   output.textContent = ITEM_DEFS[result].name;
-  row.append(ingredients, arrow, output);
-  recipesList.appendChild(row);
-});
+  row.append(ingredients, output);
+  const page = recipeSections[result] ?? lightRecipes;
+  page.appendChild(row);
+}
+
 function resetControls() {
   input.left = input.right = input.jumpHeld = input.jumpPressed = input.pointerDown = false;
   input.touchMineTarget = null;
   if (player) { player.jumpBuffer = 0; player.coyoteTime = 0; }
 }
 window.addEventListener("blur", resetControls);
+window.addEventListener("blur", cancelInventoryPress);
 document.addEventListener("visibilitychange", () => { if (document.hidden) resetControls(); });
 
 if (localMode) enterLocalWorld().catch((error) => fail(error.message));

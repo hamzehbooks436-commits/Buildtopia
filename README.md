@@ -1,10 +1,10 @@
 # Buildtopia Multiplayer
 
-Buildtopia is a shared browser sandbox designed for GitHub Pages. Players can use an online account or choose **Play locally** to save worlds only on their device. Online worlds, crops, edits, presence, trades, and each player's inventory are stored in Firebase Realtime Database.
+Buildtopia is a shared browser sandbox designed for GitHub Pages. Players can use an online account or choose **Play locally** to save worlds only on their device. Online worlds, planted seeds, edits, presence, trades, and each player's inventory are stored in Firebase Realtime Database.
 
 ## Controls
 
-For local play, run **start-buildtopia.bat** and open **http://127.0.0.1:4173/**. The launcher serves this game folder; opening HTML files directly shows a launch guide. Versioned module imports refresh the updated game code. Previously saved worlds keep their original terrain, so use a fresh name such as `ice-adventure` or `snow-caves` for a new winter map.
+For local play, run **start-buildtopia.bat** and open **http://127.0.0.1:4173/**. The launcher serves this game folder; opening HTML files directly shows a launch guide. Versioned module imports refresh the updated game code. Enter any new world name and choose Normal, Beach, Winter, or Autumn. Previously saved worlds keep their original terrain.
 
 - **A/D** or **arrow keys** — move
 - **W**, **Up**, or **Space** — jump
@@ -14,7 +14,7 @@ For local play, run **start-buildtopia.bat** and open **http://127.0.0.1:4173/**
 - **Mouse wheel** or **+/-** — zoom in and out (you stay centered)
 - **Click a White Door** — return to the World Gate (the door is also your respawn point)
 - **Pickaxe** (Sky Market, 500 gems) — breaks blocks 55% faster; a tool, not a placeable block
-- **I** or **Inventory** — open the inventory (the other 15+ slots)
+- **I** or the **Inventory** handle above the hotbar expands the backpack. Select a slot to equip it. Drag items on desktop, or hold an item and tap a destination on touch screens. With a slot focused, **Shift+Enter** picks up the item for a keyboard move.
 - **Wrench** — select it in Inventory, then tap a World Door to set its destination or tap another online player to request a trade
 - **Sky Market** — open the shop
 - **World Gate** — save and return to the world-picker page
@@ -28,20 +28,20 @@ Sky Market opens a section menu: **Seeds & Growing**, **Building Blocks**, and *
 Autumn worlds follow a shared 12-minute day/night cycle: eight minutes of daylight and four minutes of night, with warm dusk and dawn transitions, a moon and stars behind drifting clouds, and dimmer nighttime terrain and leaves. Torches and Jack'o Lanterns light nearby surface tiles at night. The cycle continues through saves and applies automatically to existing autumn worlds.
 
 
-Create a **new** world beginning with **autumn** or **fall**, such as `autumn-forest` or `fall-village`. Existing saves retain their terrain. Worlds are now **256 × 72 blocks**, twice their original area. Autumn maps have a heavily clouded sky, drifting leaves, nearly flat orange ground, sparse one-block yellow/orange/red trees, a cabin, a pumpkin patch, a harvest stall, and a protected family house. Ponds and floating structure labels have been removed. Older 128-wide saves expand without shifting player builds; untouched generated autumn terrain is upgraded to the sparse layout.
+Choose **Autumn** when joining a new world. Worlds are now **256 × 72 blocks**, twice their original area. Autumn maps have a heavily clouded sky, drifting leaves, nearly flat orange ground, sparse one-block yellow/orange/red trees, a cabin, a pumpkin patch, a harvest stall, and a protected family house. Ponds and floating structure labels have been removed. Older 128-wide saves expand without shifting player builds; untouched generated autumn terrain is upgraded to the sparse layout.
 
-- **Pumpkin:** found around the forest and pumpkin patches. Mining returns a Pumpkin and has a **50% chance of one Pumpkin Crop**. Plant the crop to grow a Pumpkin Plant in 45 seconds; harvest for 1–3 pumpkins and a 50% chance of one crop.
-- **Pumpkin Crop + Torch Crop → Jack'o Lantern Crop:** splice on the same tile in either order before either grows. The result grows in 60 seconds. Harvest for 1–3 Jack'o Lanterns and a 50% chance of one crop. Placed lanterns light nearby tiles.
-- **Leaves Batch Block:** no crop. Every real hour, autumn worlds replenish leaf batches up to **five on the map**, counting placed batches too. The clock persists through saves; occupied tiles and buildings are preserved.
+- **Pumpkin:** found around the forest and pumpkin patches. Mining returns a Pumpkin and has a **50% chance of one Pumpkin Seed**. Plant the seed to grow a Pumpkin Plant in 45 seconds; harvest for 1–3 pumpkins and a 50% chance of one seed.
+- **Pumpkin Seed + Torch Seed → Jack'o Lantern Seed:** splice on the same tile in either order before either grows. The result grows in 60 seconds. Harvest for 1–3 Jack'o Lanterns and a 50% chance of one seed. Placed lanterns light nearby tiles.
+- **Leaves Batch Block:** Every real hour, autumn worlds replenish leaf batches up to **five on the map**, counting placed batches too. The clock persists through saves; occupied tiles and buildings are preserved.
 - **Wood Background:** every tree type drops two walls. Place these in the background and build or walk in front of them. On desktop, hold click on a wall with empty foreground to mine it. On touch devices, select an empty slot or Pickaxe and hold the wall. Hay Bales, Rustic Fences, Cabin Roofs, Harvest Crates, and Forest Mushrooms can also be collected from generated places and reused.
 - **Ghost pets:** select a **Ghost Buster**, click/tap a ghost within four tiles, or press **E** near one. A captured ghost becomes your saved pet and follows you across worlds. Open **Sky Market → Clothes → Pets** to choose a follower or dismiss it. Pets also appear in **Sky Market → Clothes → Pets**, where equipping and dismissing are free. One ghost starts in an autumn world; **one more spawns each real hour, up to two uncaught ghosts**. The saved clock prevents reloads or missed hours from spawning a crowd. Online players can see each other's followers. World claims persist before pet saving and automatically recover after a failed save or on re-entry.
-- **Ghost Buster distribution:** only through NPC rewards configured by the admin. In your NPC editor, add **Ghost Buster** under **NPC gives**. It has no shop offer, crafting recipe, starter grant, natural drop, or free-admin-catalogue entry. The generated family does not distribute this tool. Autumn crops are excluded from random seed packages.
+- **Ghost Buster distribution:** only through NPC rewards configured by the admin. In your NPC editor, add **Ghost Buster** under **NPC gives**. It has no shop offer, crafting recipe, starter grant, natural drop, or free-admin-catalogue entry. The generated family does not distribute this tool. Autumn seeds are excluded from random seed packages.
 
 The family house, including its walls, background, foundation and doorways, is protected against mining and building. **Mara** trades 10 Pumpkins for 50 Sky Gems; **Rowan** trades 5 Forest Mushrooms for 20 Sky Gems; **Elias** trades 20 Autumn Trees in any colour mix for one Pickaxe. All three trades are repeatable and preserve payment on insufficient funds or bag space. Harvesting autumn trees now also gives the tree itself for collection, replanting or trading. Family NPCs work in local and online worlds and are kept separate from admin-created NPCs.
 
 ## Winter worlds
 
-Create a new world whose name starts with **ice** or **snow**, such as `ice-kingdom` or `snow-valley`. Existing worlds keep their saved terrain. Winter worlds contain mineable Snow Blocks, snowy pines that drop wood, and a wide frozen lake made from slippery Ice Blocks.
+Choose **Winter** when joining a new world. Winter worlds contain mineable Snow Blocks, snowy pines that drop wood, and a wide frozen lake made from slippery Ice Blocks.
 
 The winter sky follows a 12-minute cycle: eight minutes of daylight and four minutes of night, with smooth sky transitions. Northern lights appear only at night and change their colour palette each night. Random gentle snow showers can happen during either day or night, with clear periods between them. Weather uses a shared clock for local and online play. Summer flowers do not naturally grow in winter worlds.
 
@@ -53,7 +53,7 @@ New winter worlds also include:
 - **Icicles:** ceiling hazards that shake for a moment before falling when someone approaches below. A hit returns the player to their checkpoint or spawn; icicles shatter on landing. Mine them carefully and hang collected icicles beneath solid ceilings.
 - **Snowballs:** mining each Snow Block gives three snowballs; **Tools & Upgrades** sells 20 for **10 gems**. Select snowballs and click/tap to aim and throw, or press **E** to throw forward. They travel in an arc, splat against walls and players, and tag friends without damage or respawning. Online throws are shared through player presence.
 
-Existing saved terrain is preserved. Use a new `ice`/`snow` world name for the generated caves and igloos; snowball collection, kits, and collected decorations work in existing worlds too.
+The caves and igloos generate in new Winter worlds. Snowball collection, kits, and collected decorations also work in existing worlds.
 
 ## Parkour blocks
 
@@ -68,27 +68,31 @@ In **Sky Market → Building Blocks**, buy the **Parkour Package** for **1,500 g
 
 Normal worlds have surface trees and exactly **40 underground Coal deposits** when first generated. Existing normal saves receive the resources once, replacing only underground Rock and using empty surface tiles; mined deposits never refill automatically.
 
-- Trees give **1–3 Wood Blocks** and have a **50% chance of one Wood Crop** (never more than one).
-- Breaking a Wood Block returns the block, plus independent **50% chances** of **one Wood Crop** and **one gem**.
-- Mining Coal gives one Coal block and one Coal Crop. Plant a Wood Crop to grow a tree in 30 seconds, or a Coal Crop to grow a coal plant in 60 seconds.
-- **Wood Crop + Coal Crop → Torch Crop**: plant either crop and place the other on the same tile before it grows. The Torch Crop grows in **45 seconds** into a Torch Plant. Harvest it for **1–3 torches** and a **50% chance of one Torch Crop**. Place torches to light ground within five tiles; mine them to relocate them. Underground ground becomes darker with depth, making torch light useful.
+- Trees give **1–3 Wood Blocks** and have a **50% chance of one Wood Seed** (never more than one).
+- Breaking a Wood Block returns the block, plus independent **50% chances** of **one Wood Seed** and **one gem**.
+- Mining Coal gives one Coal block and one Coal Seed. Plant a Wood Seed to grow a tree in 30 seconds, or a Coal Seed to grow a coal plant in 60 seconds.
+- **Wood Seed + Coal Seed → Torch Seed**: plant either seed and place the other on the same tile before it grows. The Torch Seed grows in **45 seconds** into a Torch Plant. Harvest it for **1–3 torches** and a **50% chance of one Torch Seed**. Place torches to light ground within five tiles; mine them to relocate them. Underground ground becomes darker with depth, making torch light useful.
 
-Plant one seed, then select the second seed and tap, use **E**, or right click the exact same tile before the first seed grows. Either order works. Both seeds become one new planted seed with a fresh growth timer. Mine it before it grows to collect the resulting seed, or let it grow and harvest the crop. The in-game **Recipes** panel lists every available combination.
+Plant one seed, then select the second seed and tap, use **E**, or right click the exact same tile before the first seed grows. Either order works. Both seeds become one new planted seed with a fresh growth timer. Mine it before it grows to collect the resulting seed, or let it grow and harvest the mature plant. Open the **Recipe Book** from the backpack to browse every seed combination. The book stays in your inventory.
 
-Block recipes use the same exact-tile method: Sand + Rock makes Glass, and Wood + Yellow Flower makes a Ladder.
+Only seeds splice together. Mining Sand in Beach worlds has a 50% chance to drop a Sand Seed. Glass Blocks and Ladders are also available in the Sky Market.
 
 - Clay Seed + Red Flower Seed → Red Block Seed
 - Clay Seed + Blue Flower Seed → Blue Block Seed
 - Clay Seed + Green Flower Seed → Green Block Seed
 - Clay Seed + Yellow Flower Seed → Yellow Block Seed
 - Clay Seed + Rock Seed → Brick Seed (grows in 55 seconds)
+- Rock Seed + Sand Seed → Glass Block Seed (grows in 50 seconds and yields 2–4 Glass Blocks)
+- Yellow Flower Seed + Wood Seed → Ladder Seed (grows in 45 seconds and yields 2–4 Ladders)
+- Rock Seed + Coal Seed → Stone Wall Seed (grows in 55 seconds and yields 2–4 solid Stone Wall Blocks)
+- Rock Seed + Wood Seed → Stone Background Seed (grows in 45 seconds and yields 2–4 decorative Stone Background blocks)
 
 Incompatible pairs do not consume seeds. Splicing uses the same reach and world-lock restrictions as planting.
 
 
 ## Furniture and building materials
 
-Sky Market → Furniture & Home sells ten collectible, walk-through furnishings: Wooden Chair, Dining Table, Cozy Bed, Soft Sofa, Bookshelf, Wooden Cabinet, Floor Lamp, Woven Rug, Potted Plant and Stone Fireplace. Lamps and fireplaces light nearby tiles. Mine furniture to collect it and move it; it persists in existing and new worlds.
+Sky Market → Building Blocks sells ten collectible, walk-through furnishings: Wooden Chair, Dining Table, Cozy Bed, Soft Sofa, Bookshelf, Wooden Cabinet, Floor Lamp, Woven Rug, Potted Plant and Stone Fireplace. Lamps and fireplaces light nearby tiles. Mine furniture to collect it and move it; it persists in existing and new worlds.
 
 Furniture is placed exactly like any other block: select it in Inventory or the hotbar, then right-click or press **E** on desktop, or tap an empty tile on touch devices. Normal reach, inventory consumption, occupied-space checks, world locks and family-house protection apply. Hold click/press to mine furniture and collect it again.
 

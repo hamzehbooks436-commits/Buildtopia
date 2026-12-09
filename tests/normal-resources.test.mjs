@@ -7,7 +7,7 @@ import { addItem, removeItem } from '../inventory.js';
 import { drawWorldLighting } from '../ui.js';
 
 for (let i = 0; i < 12; i++) {
-  const world = generateWorld(`normal-${i}`);
+  const world = generateWorld();
   const coal = [...world.foreground.entries()].filter(([, tile]) => tile === 74);
   assert.equal(coal.length, 40);
   for (const [index] of coal) {
@@ -20,8 +20,8 @@ for (let i = 0; i < 12; i++) {
   world.foreground[minedIndex] = 0;
   assert.equal([...World.fromSave(world.serialize()).foreground].filter(tile => tile === 74).length, 39, 'Mined coal stays depleted');
 }
-for (const name of ['beach-test', 'ice-test', 'snow-test']) assert.ok(!generateWorld(name).foreground.includes(74));
-const legacy = generateWorld('old-normal').serialize();
+for (const type of ['beach', 'ice', 'autumn']) assert.ok(!generateWorld(type).foreground.includes(74));
+const legacy = generateWorld().serialize();
 delete legacy.normalResourcesVersion;
 legacy.foreground = legacy.foreground.map(tile => tile === 74 ? 2 : tile);
 legacy.foreground[15] = 56; // Preserve a player build.
